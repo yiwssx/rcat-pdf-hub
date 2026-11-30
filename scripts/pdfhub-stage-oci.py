@@ -207,17 +207,19 @@ def create_receipt(directory: Path, source_sha: str, public_key: Path) -> Path:
     return dest
 
 
-def verify_candidate(directory: Path, pubkey: Path) -> None:
+def verify_candidate(directory: Path, pubkey: Path) -> dict:
     receipt_path = directory / "candidate.json"
     signature = directory / "candidate.sig"
     require(receipt_path.is_file() and signature.is_file(), "Missing candidate receipt or detached signature")
     require(pubkey.is_file(), "Operator trusted public key is required")
+    # Parse the exact bytes verified by OpenSSL, never an independently reopened receipt.
+    receipt_bytes = receipt_path.read_bytes()
     verify = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-verify", str(pubkey), "-signature", str(signature), str(receipt_path)],
-        capture_output=True, text=True, check=False, timeout=30,
+        ["openssl", "dgst", "-sha256", "-verify", str(pubkey), "-signature", str(signature)],
+        input=receipt_bytes, capture_output=True, check=False, timeout=30,
     )
-    require(verify.returncode == 0 and "Verified OK" in verify.stdout, "Operator signature verification FAIL")
-    receipt = json.loads(receipt_path.read_text("utf-8"))
+    require(verify.returncode == 0 and b"Verified OK" in verify.stdout, "Operator signature verification FAIL")
+    receipt = json.loads(receipt_bytes)
     require(receipt.get("kind") == "rcat.pdfhub.private-staging-signed-buildkit-oci-candidate", "Unrecognized candidate contract")
     require(receipt.get("reviewed_source_sha") == SOURCE_SHA, "Wrong source SHA")
     require(receipt.get("signed_source_inputs_run_id") == SOURCE_SIGNING_RUN, "Wrong accepted GitHub signing run")
@@ -236,6 +238,7 @@ def verify_candidate(directory: Path, pubkey: Path) -> None:
     print("PDFHUB_SIGNED_STAGING_CANDIDATE=PASS_3_OF_3")
     print("PDFHUB_EXISTING_PRODUCTION_IMAGE_PROVENANCE=NOT_CLAIMED")
     print("PDFHUB_PRODUCTION_MUTATION=NONE")
+    return receipt
 
 
 def main(argv: list[str]) -> None:

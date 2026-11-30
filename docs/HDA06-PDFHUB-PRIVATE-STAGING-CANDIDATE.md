@@ -74,3 +74,36 @@ PDFHUB_PRODUCTION_MUTATION=NONE
 **Evidence handling:** Save `candidate.json`, `candidate.sig`, verified public-key fingerprint, exact staging source SHA and CI evidence in the existing HDA-06 Issue. Do not upload `api.oci.tar`, `web.oci.tar`, `gotenberg.oci.tar`, private signing key, institutional fonts, staging environment variables, or a private build-context export to GitHub. Do not claim that BuildKit provenance is itself a GitHub-issued Sigstore signature; the detached receipt is signed by the **separate operator key** and must be verified with the **trusted public key**.
 
 **Acceptance boundary:** PASS for a new **private staging candidate** does not grant permission to load/publish it, change Production, alter 90 tools/auth/infra, or claim source provenance for the pre-existing running Production images. Further rollout requires its own approval, existing backup/rollback gates and exact Artifact/Digest checks. Stop after this gate; do not create additional QA campaigns.
+
+## Interrupted API archive — reuse the validated candidate boundary
+
+PR #412 added a bounded nested OCI index verifier and `--resume-api CANDIDATE_DIR`. Reverify the private retained API with `python3 scripts/pdfhub-stage-oci.py inspect "$CANDIDATE_DIR/api.oci.tar" 645de50a9205f5b54455ea78d8fef26e97640e9c` **before** resuming on the already approved private isolated builder. Only if the read-only inspection succeeds may the owner resume the existing API-only candidate under the documented preflight and acknowledgement, rather than rebuilding API. No Stage runtime plan is accepted until actual three-component signature verification succeeds.
+
+## Autonomous Stage target preparation (source only, not Host approval)
+
+`scripts/pdfhub-stage-runtime.py plan` independently verifies the complete private signed candidate using the existing trusted-public-key verifier, consumes the exact verified receipt bytes and derives each local Engine image config digest from its signed OCI manifest, and emits a standalone Compose JSON model. Never use the build archive or OCI manifest digest as the Engine config/image ID. The API, three workers, Web and Gotenberg reference the verified images by full local image ID; PostgreSQL, Valkey and Caddy require separately approved exact local Engine IDs matching the reviewed vendor versions. Mutable tags, incomplete or aliased image sets and an invalid signature are rejected. No registry publication, image loading, network contact, shell executor or Compose execution occurs. Keep the retained candidate directory, trusted key and archives quiescent and under the custodian's exclusive control throughout verification and future import; do not resume or modify them concurrently.
+
+The fixed proposed project is `rcat-pdfhub-stage` and loopback port is `127.0.0.1:18080`; the authorized operator must verify the port, project, volumes and Engine isolation as a **separate Host readiness step**. Do not layer this plan over `docker-compose.yml`, Production Compose, NAS, or the existing live deployment. An actual Stage import path (including local-only Gotenberg/font artifact handling) and local image-ID verification are not implemented or approved here. The plan assumes a Compose plugin supporting inline config content (v2.23.1 or later); check the exact rendered configuration on the authorized engine before installing anything.
+
+Example **plan-only** invocation, substituting real private Stage values and separately approved vendor image IDs:
+
+```bash
+umask 077
+python3 scripts/pdfhub-stage-runtime.py plan "$CANDIDATE_DIR" "$TRUSTED_PUBLIC_KEY" \
+  --postgres-image-id "$STAGE_POSTGRES_IMAGE_ID" \
+  --valkey-image-id "$STAGE_VALKEY_IMAGE_ID" \
+  --caddy-image-id "$STAGE_CADDY_IMAGE_ID" > "$PRIVATE_STAGE_PLAN"
+```
+
+The model uses project-scoped local named volumes (`rcat-pdfhub-stage_postgres_data`, `rcat-pdfhub-stage_valkey_data`, `rcat-pdfhub-stage_pdf_data`), a distinct DB name/user, separate Redis/Valkey and `pdf-stage-interactive`, `pdf-stage`, `pdf-stage-heavy` queues. The application/data networks are internal and only the Caddy loopback port is published. There is no Production/NAS bind mount, external volume/network, build, registry pull, Docker socket, public ingress or existing-state import. The pilot uses synthetic fixtures only; no OIDC/LDAP/S3/Paperless, private webhook destinations, webhook dispatcher, cleanup scheduler, institutional users or real uploaded files. ClamAV is not activated in this narrow synthetic smoke target; this is **not** Production malware/security acceptance. A role test with Stage-only local credentials is still required.
+
+An actual install requires a **dedicated private Stage env file** with unique independent `PDFHUB_STAGE_*` secrets (never the existing Production .env). In particular use a random URL-safe PostgreSQL password (e.g. hexadecimal), separate Stage session/auth/download/API-key secrets and a Stage local-admin hash. Do not print or commit secrets. The plan contains placeholders only, separate session cookie name and no automatic Web Console login. No installer, activation timer, approval bypass, or production backup/restore command is supplied.
+
+**Before any future executor activation or rotation:**
+
+- Independently authorize the explicit Stage Engine/target and verify the exact generated plan (standalone project, fixed loopback port, named volumes, no extra services/overrides, no host/production mounts), actual local image IDs, free capacity, and Stage-only credentials.
+- Verify real health/readiness, role separation, worker/queue readiness and synthetic document execution on the admitted Stage target. The read-only `health` subcommand accepts both loopback endpoints only when their exact existing health contracts report the required components healthy; HTTP success alone never proves runtime identity.
+- Before replacing an accepted Stage release, capture the exact prior unexpanded Stage plan generated here (no secrets), runtime image IDs/config/volume names, quiesce all three Stage queues and confirm zero active jobs. Obtain an independently verified Stage-only backup and actual isolated restore receipt, then bind them to the rollback lock. `verify_recovery_preconditions` is shared source validation for those **independently acquired** observations; it cannot authenticate requester-supplied assertions, issue a receipt, perform rollback, or activate the executor. No destructive restore tool is authorized. A fresh baseline has no existing Stage data by design and needs real independent acceptance first.
+- Any mismatch, missing evidence, unverified recovery, or target alias to Production blocks progression. Keep Host installation, import, deployment and autonomous authorization separately owner-approved. No synthetic plan or local unit tests are operational PASS.
+
+The frozen signed source remains `645de50a...`; this preparation does not claim a candidate for newer main or grant a wider release policy.
