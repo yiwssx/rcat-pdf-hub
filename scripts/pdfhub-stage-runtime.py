@@ -47,8 +47,7 @@ def image_ids(directory: Path, trusted_key: Path) -> dict[str, str]:
     for path in (directory / "candidate.json", directory / "candidate.sig", trusted_key):
         need(path.is_file() and not path.is_symlink(), "Candidate evidence and trusted public key must be regular files")
     with contextlib.redirect_stdout(sys.stderr):
-        oci.verify_candidate(directory, trusted_key)
-    receipt = json.loads((directory / "candidate.json").read_text("utf-8"))
+        receipt = oci.verify_candidate(directory, trusted_key)
     need(receipt.get("schema_version") == 1 and receipt.get("staging_only") is True
          and receipt.get("production_unchanged") is True and receipt.get("source_repository") == oci.SOURCE_REPO
          and receipt["institutional_font_bundle"].get("font_binaries_public") is False,
@@ -217,7 +216,19 @@ def verify_recovery_preconditions(previous_plan: dict, *, observed_project: str,
     This helper does not authenticate user-supplied evidence or perform rollback.
     """
     need(previous_plan.get("name") == PROJECT and observed_project == PROJECT, "Wrong Stage project")
-    expected_images = {name: svc["image"] for name, svc in previous_plan["services"].items()}
+    services = previous_plan.get("services", {})
+    expected_names = set(oci.COMPONENTS) | set(VENDOR_NAMES) | {"worker", "worker-interactive", "worker-heavy"}
+    need(isinstance(services, dict) and set(services) == expected_names
+         and all(isinstance(svc, dict) and isinstance(svc.get("image"), str) for svc in services.values()),
+         "Incomplete or foreign Stage rollback lock")
+    expected_images = {name: svc["image"] for name, svc in services.items()}
+    # Require the original unexpanded Stage-only plan, including worker identity,
+    # network and volume boundaries, rather than accepting arbitrary assertions.
+    canonical = compose_plan(
+        {name: expected_images[name] for name in oci.COMPONENTS},
+        {name: expected_images[name] for name in VENDOR_NAMES},
+    )
+    need(previous_plan == canonical, "Previous rollback lock differs from dedicated Stage plan")
     need(observed_image_ids == expected_images, "Current Stage images differ from rollback lock")
     need(observed_volume_names == {f"{PROJECT}_{name}" for name in VOLUME_KEYS},
          "Current Stage volumes differ from isolated rollback scope")

@@ -11,6 +11,7 @@ import shutil
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_pdfhub_stage_oci import fixture
 
@@ -122,6 +123,15 @@ class StageRuntimeTests(unittest.TestCase):
             "verified_restore_receipt_digest": "sha256:" + "8" * 64,
         }
         runtime.verify_recovery_preconditions(plan, **args)
+        for prior in ({"name": runtime.PROJECT, "services": {}},
+                      {**plan, "services": {k: v for k, v in plan["services"].items() if k != "worker"}},
+                      {**plan, "services": {**plan["services"], "worker": {**plan["services"]["worker"],
+                                                                        "image": self.apps["web"]}}},
+                      {**plan, "networks": {**plan["networks"], "stage_data": {}}}):
+            with self.assertRaises(runtime.StageError):
+                runtime.verify_recovery_preconditions(prior, **{
+                    **args, "observed_image_ids": {k: v["image"] for k, v in prior["services"].items()},
+                })
         for changes in ({"observed_project": "pdf-hub"}, {"observed_volume_names": {"pdf-hub_pdf_data"}},
                         {"observed_image_ids": {}}, {"active_jobs": 1},
                         {"verified_backup_digest": ""}, {"verified_restore_receipt_digest": ""}):
@@ -159,6 +169,17 @@ class StageRuntimeTests(unittest.TestCase):
                            check=True, capture_output=True)
             with self.assertRaisesRegex(runtime.StageError, "private Stage"):
                 runtime.image_ids(root, pub)
+            # The verifier saw a signed non-Stage receipt. An unsigned replacement
+            # after verification must not turn it into an accepted Stage receipt.
+            original_verify = runtime.oci.verify_candidate
+            def replace_after_verify(*args):
+                verified = original_verify(*args)
+                payload["staging_only"] = True
+                receipt.write_text(json.dumps(payload), encoding="utf-8")
+                return verified
+            with patch.object(runtime.oci, "verify_candidate", side_effect=replace_after_verify):
+                with self.assertRaisesRegex(runtime.StageError, "private Stage"):
+                    runtime.image_ids(root, pub)
             receipt.write_text("tamper", encoding="utf-8")
             with self.assertRaisesRegex(runtime.oci.EvidenceError, "signature"):
                 runtime.image_ids(root, pub)
