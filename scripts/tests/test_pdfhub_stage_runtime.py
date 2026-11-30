@@ -1,0 +1,168 @@
+"""Offline synthetic Stage runtime preparation; no Docker daemon or host calls."""
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import subprocess
+import shutil
+import tarfile
+import tempfile
+import unittest
+
+from test_pdfhub_stage_oci import fixture
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location("stage_runtime", ROOT / "scripts/pdfhub-stage-runtime.py")
+assert SPEC and SPEC.loader
+runtime = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(runtime)
+
+
+class StageRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.apps = {name: "sha256:" + char * 64 for name, char in zip(runtime.oci.COMPONENTS, "abc")}
+        self.vendor = {name: "sha256:" + char * 64 for name, char in zip(runtime.VENDOR_NAMES, "def")}
+
+    def test_standalone_model_is_stage_only_and_immutable(self):
+        plan = runtime.compose_plan(self.apps, self.vendor)
+        self.assertEqual(plan["name"], "rcat-pdfhub-stage")
+        services = plan["services"]
+        self.assertEqual({name for name, svc in services.items() if svc.get("ports")}, {"caddy"})
+        self.assertEqual(services["caddy"]["ports"], ["127.0.0.1:18080:80"])
+        self.assertEqual(set(plan["volumes"]), {"postgres_data", "valkey_data", "pdf_data"})
+        self.assertTrue(all(v.get("external") is not True and "name" not in v for v in plan["volumes"].values()))
+        self.assertTrue(plan["networks"]["stage_data"]["internal"])
+        self.assertTrue(plan["networks"]["stage_app"]["internal"])
+        self.assertEqual(set(services["caddy"]["networks"]), {"stage_app", "stage_edge"})
+        self.assertTrue(all(s["pull_policy"] == "never" and "build" not in s for s in services.values()))
+        self.assertTrue(all("container_name" not in s and "privileged" not in s for s in services.values()))
+        self.assertTrue(all(s.get("network_mode") != "host" for s in services.values()))
+        self.assertEqual(services["postgres"]["environment"]["POSTGRES_DB"], "pdfhub_stage")
+        self.assertEqual(services["api"]["image"], self.apps["api"])
+        self.assertEqual(services["web"]["image"], self.apps["web"])
+        self.assertEqual(services["gotenberg"]["image"], self.apps["gotenberg"])
+        api_env = services["api"]["environment"]
+        self.assertEqual(api_env["PDFHUB_SESSION_COOKIE_NAME"], "pdfhub_stage_session")
+        self.assertEqual(api_env["PDFHUB_STORAGE_BACKEND"], "local")
+        for name in ("OIDC_ENABLED", "LDAP_ENABLED", "PAPERLESS_ENABLED", "WEB_CONSOLE_AUTO_LOGIN"):
+            self.assertEqual(api_env["PDFHUB_" + name], "false")
+        for worker, queue in zip(("worker-interactive", "worker", "worker-heavy"), runtime.QUEUE_NAMES):
+            self.assertEqual(services[worker]["image"], self.apps["api"])
+            self.assertEqual(services[worker]["command"][-1], queue)
+            self.assertEqual(services[worker]["environment"], api_env)
+            self.assertEqual(services[worker]["volumes"], ["pdf_data:/data"])
+        self.assertNotIn("webhook", services)
+        self.assertNotIn("/mnt/pdfhub-nas", json.dumps(plan))
+        self.assertNotIn("/var/run/docker.sock", json.dumps(plan))
+        self.assertNotIn("pdf.rcat.ac.th", json.dumps(plan))
+        self.assertEqual(services["api"]["healthcheck"]["test"][-1], "http://localhost:8000/readyz")
+
+    @unittest.skipUnless(shutil.which("docker"), "Docker Compose config parser unavailable")
+    def test_compose_parser_accepts_stage_model_without_host_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / "stage-compose.json"
+            config.write_text(json.dumps(runtime.compose_plan(self.apps, self.vendor)))
+            env = root / "stage.env"
+            names = ("POSTGRES_PASSWORD", "LOCAL_ADMIN_PASSWORD_HASH", "WEBHOOK_MASTER_SECRET",
+                     "API_KEY_PEPPER", "ADMIN_API_KEY", "DOWNLOAD_SIGNING_SECRET", "AUTH_TOKEN_SECRET")
+            env.write_text("".join(f"PDFHUB_STAGE_{name}={'a' * 40}\n" for name in names))
+            result = subprocess.run(
+                ["docker", "compose", "--env-file", str(env), "-f", str(config),
+                 "--project-name", runtime.PROJECT, "config", "--format", "json"],
+                check=True, capture_output=True, text=True, timeout=30,
+            )
+            model = json.loads(result.stdout)
+            self.assertEqual(model["name"], runtime.PROJECT)
+            self.assertEqual(model["services"]["api"]["image"], self.apps["api"])
+            self.assertEqual(model["services"]["caddy"]["ports"][0]["host_ip"], "127.0.0.1")
+            self.assertEqual(str(model["services"]["caddy"]["ports"][0]["published"]), str(runtime.PORT))
+
+    def test_bad_image_reference_or_missing_component_refused(self):
+        for bad in ("latest", "postgres:18.6-bookworm", "sha256:" + "a" * 12):
+            with self.assertRaisesRegex(runtime.StageError, "immutable"):
+                runtime.compose_plan({**self.apps, "api": bad}, self.vendor)
+        with self.assertRaisesRegex(runtime.StageError, "exactly"):
+            runtime.compose_plan({"api": self.apps["api"]}, self.vendor)
+        with self.assertRaisesRegex(runtime.StageError, "Stage-approved"):
+            runtime.compose_plan(self.apps, {"postgres": self.vendor["postgres"]})
+        with self.assertRaisesRegex(runtime.StageError, "substitute"):
+            runtime.compose_plan({**self.apps, "web": self.apps["api"]}, self.vendor)
+
+    def test_health_requires_both_endpoints_and_all_dependencies(self):
+        health = {"status": "ok", "services": {"database": True, "redis": True}}
+        ready = {"status": "ready", "services": {"database": True, "redis": True,
+                                               "storage": True, "gotenberg": True}}
+        runtime.verify_health(health, ready)
+        for payload in ({"status": "ok"}, {"status": "ready", "services": {}},
+                        {**ready, "services": {**ready["services"], "gotenberg": False}}):
+            with self.assertRaises(runtime.StageError):
+                runtime.verify_health(health, payload)
+
+    def test_idle_guard_rejects_foreign_queues_or_unfinished_jobs(self):
+        queues = dict.fromkeys(runtime.QUEUE_NAMES, 0)
+        runtime.verify_idle(queues, 0)
+        for bad_queues, pending in (({"pdf": 0}, 0), ({**queues, runtime.QUEUE_NAMES[0]: 1}, 0),
+                                    (queues, 1), (queues, False)):
+            with self.assertRaises(runtime.StageError):
+                runtime.verify_idle(bad_queues, pending)
+
+    def test_recovery_preconditions_bind_existing_stage_and_evidence(self):
+        plan = runtime.compose_plan(self.apps, self.vendor)
+        args = {
+            "observed_project": runtime.PROJECT,
+            "observed_image_ids": {n: s["image"] for n, s in plan["services"].items()},
+            "observed_volume_names": {f"{runtime.PROJECT}_{k}" for k in runtime.VOLUME_KEYS},
+            "queues": dict.fromkeys(runtime.QUEUE_NAMES, 0),
+            "active_jobs": 0,
+            "verified_backup_digest": "sha256:" + "7" * 64,
+            "verified_restore_receipt_digest": "sha256:" + "8" * 64,
+        }
+        runtime.verify_recovery_preconditions(plan, **args)
+        for changes in ({"observed_project": "pdf-hub"}, {"observed_volume_names": {"pdf-hub_pdf_data"}},
+                        {"observed_image_ids": {}}, {"active_jobs": 1},
+                        {"verified_backup_digest": ""}, {"verified_restore_receipt_digest": ""}):
+            with self.assertRaises(runtime.StageError):
+                runtime.verify_recovery_preconditions(plan, **{**args, **changes})
+
+    def test_real_synthetic_signature_and_config_digest_admission(self):
+        # A disposable test key and synthetic image bytes only; never real private inputs.
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            root = Path(tmp)
+            priv = root / "test.pem"
+            pub = root / "test.pub"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
+                            "-out", str(priv)], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkey", "-in", str(priv), "-pubout", "-out", str(pub)],
+                           check=True, capture_output=True)
+            expected = {}
+            for component in runtime.oci.COMPONENTS:
+                archive = root / f"{component}.oci.tar"
+                fixture(archive, nested=True)
+                info = runtime.oci.inspect_archive(archive)
+                (root / f"{component}.metadata.json").write_text(json.dumps(info), encoding="utf-8")
+                with tarfile.open(archive, "r:") as tar:
+                    m = json.load(tar.extractfile("blobs/sha256/" + info["image_manifest_digest"].split(":")[1]))
+                    expected[component] = m["config"]["digest"]
+            receipt = runtime.oci.create_receipt(root, runtime.oci.SOURCE_SHA, pub)
+            sig = root / "candidate.sig"
+            subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(receipt)],
+                           check=True, capture_output=True)
+            self.assertEqual(runtime.image_ids(root, pub), expected)
+            payload = json.loads(receipt.read_text())
+            payload["staging_only"] = False
+            receipt.write_text(json.dumps(payload), encoding="utf-8")
+            subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(receipt)],
+                           check=True, capture_output=True)
+            with self.assertRaisesRegex(runtime.StageError, "private Stage"):
+                runtime.image_ids(root, pub)
+            receipt.write_text("tamper", encoding="utf-8")
+            with self.assertRaisesRegex(runtime.oci.EvidenceError, "signature"):
+                runtime.image_ids(root, pub)
+
+
+if __name__ == "__main__":
+    unittest.main()
