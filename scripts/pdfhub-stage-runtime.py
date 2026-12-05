@@ -47,7 +47,7 @@ def need(condition: bool, message: str) -> None:
 
 
 def image_ids(directory: Path, trusted_key: Path) -> dict[str, str]:
-    """Verify exact private receipt and derive Engine image IDs from signed OCI manifests."""
+    """Verify private receipt and derive containerd target IDs from signed runnable manifests."""
     need(directory.is_dir() and not directory.is_symlink() and stat.S_IMODE(directory.stat().st_mode) == 0o700,
          "Require local private candidate directory, mode 0700")
     for path in (directory / "candidate.json", directory / "candidate.sig", trusted_key):
@@ -68,9 +68,8 @@ def image_ids(directory: Path, trusted_key: Path) -> dict[str, str]:
             config = item["config"]
             # Verify the config content addressed by the signed manifest, not a mutable tag.
             oci.object_blob(archive, config, collect=False)
-            value = config["digest"]
-            need(OCI_ID.fullmatch(value) is not None, "Invalid signed image config digest")
-            ids[component] = value
+            need(OCI_ID.fullmatch(config["digest"]) is not None, "Invalid signed image config digest")
+            ids[component] = digest
     return ids
 
 
@@ -293,8 +292,16 @@ def _docker(*args, timeout=30, env=None):
                               env=environment, cwd="/", stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               text=True, timeout=timeout, check=True).stdout.strip()
+    except subprocess.TimeoutExpired:
+        raise StageError("Fixed Stage Docker operation timed out: " + " ".join(args[:2])) from None
     except (OSError, subprocess.SubprocessError):
-        raise StageError("Fixed Stage Docker operation failed") from None
+        raise StageError("Fixed Stage Docker operation failed: " + " ".join(args[:2])) from None
+
+
+def _require_containerd():
+    status = json.loads(_docker("info", "--format", "{{json .DriverStatus}}"))
+    need(["driver-type", "io.containerd.snapshotter.v1"] in status,
+         "Require existing local containerd image store")
 
 
 def _fresh_target():
@@ -368,16 +375,29 @@ def _observe_deployed(plan):
 
 
 def _docker_archive(source, destination, manifest_digest, tag):
-    """Export only signed runnable config/layers; no untrusted OCI tag aliases."""
+    """Retain exact signed runnable OCI manifest for the containerd store."""
+    need(OCI_ID.fullmatch(manifest_digest) is not None, "Invalid runnable manifest")
+    need(re.fullmatch(r"rcat-pdf-hub/(api|web|gotenberg):stage-[0-9a-f]{40}", tag) is not None,
+         "Require fixed private Stage tag")
     with tarfile.open(source, "r:") as archive, tarfile.open(destination, "w", format=tarfile.USTAR_FORMAT) as out:
         name = "blobs/sha256/" + manifest_digest.removeprefix("sha256:")
         item = archive.getmember(name)
-        manifest = oci.object_json(archive, {"digest": manifest_digest, "size": item.size})
+        manifest_descriptor = {"digest": manifest_digest, "size": item.size,
+                               "mediaType": "application/vnd.oci.image.manifest.v1+json"}
+        manifest = oci.object_json(archive, manifest_descriptor)
         config = manifest["config"]
         layers = manifest["layers"]
         need(isinstance(layers, list) and 0 < len(layers) <= 256, "Invalid runnable layer set")
-        descriptors = [config, *layers]
+        descriptors = [manifest_descriptor, config, *layers]
         names = []
+
+        def add_json(filename, value):
+            raw = json.dumps(value, separators=(",", ":")).encode("ascii")
+            entry = tarfile.TarInfo(filename)
+            entry.size = len(raw)
+            entry.mode = 0o600
+            out.addfile(entry, io.BytesIO(raw))
+
         for descriptor in descriptors:
             digest = descriptor["digest"]
             need(OCI_ID.fullmatch(digest) is not None, "Invalid runnable blob")
@@ -391,13 +411,14 @@ def _docker_archive(source, destination, manifest_digest, tag):
             with archive.extractfile(member) as stream:
                 out.addfile(entry, stream)
             names.append(blob_name)
-        raw = json.dumps([{"Config": names[0], "RepoTags": [tag],
-                           "Layers": names[1:]}], separators=(",", ":")).encode("ascii")
-        entry = tarfile.TarInfo("manifest.json")
-        entry.size = len(raw)
-        entry.mode = 0o600
-        out.addfile(entry, io.BytesIO(raw))
-    return config["digest"]
+        add_json("oci-layout", {"imageLayoutVersion": "1.0.0"})
+        add_json("index.json", {"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json",
+                 "manifests": [{**manifest_descriptor,
+                    "platform": {"os": "linux", "architecture": "amd64"},
+                    "annotations": {"io.containerd.image.name": "docker.io/" + tag,
+                                    "org.opencontainers.image.ref.name": tag}}]})
+        add_json("manifest.json", [{"Config": names[1], "RepoTags": [tag], "Layers": names[2:]}])
+    return manifest_digest
 
 
 def _import_stage_images(directory, receipt_sha256):
@@ -425,6 +446,7 @@ def _import_stage_images(directory, receipt_sha256):
     fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _require_containerd()
         _fresh_target()
         for name in oci.COMPONENTS:
             component = receipt["components"][name]
@@ -439,17 +461,19 @@ def _import_stage_images(directory, receipt_sha256):
                     digest = component["image_manifest_digest"]
                     member = archive.getmember("blobs/sha256/" + digest.removeprefix("sha256:"))
                     manifest = oci.object_json(archive, {"digest": digest, "size": member.size})
-                    expected = manifest["config"]["digest"]
+                    oci.object_blob(archive, manifest["config"], collect=False)
+                    expected = digest
             else:
                 with tempfile.TemporaryDirectory(prefix="pdfhub-load-", dir=STAGE_ROOT) as temp:
                     dest = Path(temp) / "image.tar"
                     expected = _docker_archive(source, dest, component["image_manifest_digest"], tag)
                     need(oci.sha256_path(source) == component["archive_sha256"], "Signed archive changed")
-                    _docker("image", "load", "--input", str(dest), timeout=300)
+                    print("PDFHUB_STAGE_IMPORT_COMPONENT=" + name, file=sys.stderr, flush=True)
+                    _docker("image", "load", "--input", str(dest), timeout=900)
             rows = json.loads(_docker("image", "inspect", tag))
             need(len(rows) == 1 and rows[0].get("Id") == expected
                  and rows[0].get("Os") == "linux" and rows[0].get("Architecture") == "amd64",
-                 "Engine image ID differs from signed config; preserve loaded tag for reconciliation")
+                 "Engine image ID differs from signed manifest; preserve loaded tag for reconciliation")
             labels = rows[0].get("Config", {}).get("Labels", {})
             need(labels.get("org.opencontainers.image.revision") == receipt["reviewed_source_sha"]
                  and labels.get("org.opencontainers.image.source") == oci.SOURCE_REPO,
@@ -486,6 +510,7 @@ def deploy_initial(directory, receipt_sha256, machine_id, vendor_ids):
     env = _stage_env(STAGE_ROOT / "stage.env")
     sock = Path("/var/run/docker.sock").stat()
     need(stat.S_ISSOCK(sock.st_mode) and sock.st_uid == 0, "Local Docker socket required")
+    _require_containerd()
     plan = compose_plan(image_ids(directory, STAGE_KEY), vendor_ids)
     need(oci.sha256_path(directory / "candidate.json") == receipt_sha256, "Signed receipt changed")
     # Reuse protected directory lock; no service, timer, or new credential.
