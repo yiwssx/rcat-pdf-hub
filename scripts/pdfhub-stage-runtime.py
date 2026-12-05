@@ -430,14 +430,22 @@ def _import_stage_images(directory, receipt_sha256):
             component = receipt["components"][name]
             source = directory / f"{name}.oci.tar"
             tag = f"rcat-pdf-hub/{name}:stage-{receipt['reviewed_source_sha']}"
-            need(tag not in _docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines(),
-                 "Stage tag already exists; preserve prior import")
+            tags = _docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines()
             need(oci.sha256_path(source) == component["archive_sha256"], "Signed archive changed")
-            with tempfile.TemporaryDirectory(prefix="pdfhub-load-", dir=STAGE_ROOT) as temp:
-                dest = Path(temp) / "image.tar"
-                expected = _docker_archive(source, dest, component["image_manifest_digest"], tag)
-                need(oci.sha256_path(source) == component["archive_sha256"], "Signed archive changed")
-                _docker("image", "load", "--input", str(dest), timeout=300)
+            if tag in tags:
+                # Resume a partial import only after exact signed config and
+                # native Engine identity verification below. Never overwrite.
+                with tarfile.open(source, "r:") as archive:
+                    digest = component["image_manifest_digest"]
+                    member = archive.getmember("blobs/sha256/" + digest.removeprefix("sha256:"))
+                    manifest = oci.object_json(archive, {"digest": digest, "size": member.size})
+                    expected = manifest["config"]["digest"]
+            else:
+                with tempfile.TemporaryDirectory(prefix="pdfhub-load-", dir=STAGE_ROOT) as temp:
+                    dest = Path(temp) / "image.tar"
+                    expected = _docker_archive(source, dest, component["image_manifest_digest"], tag)
+                    need(oci.sha256_path(source) == component["archive_sha256"], "Signed archive changed")
+                    _docker("image", "load", "--input", str(dest), timeout=300)
             rows = json.loads(_docker("image", "inspect", tag))
             need(len(rows) == 1 and rows[0].get("Id") == expected
                  and rows[0].get("Os") == "linux" and rows[0].get("Architecture") == "amd64",
