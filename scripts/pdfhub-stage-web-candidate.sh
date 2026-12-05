@@ -65,8 +65,9 @@ done
 # Never unpack an untrusted archive into the builder context. Compare the
 # attested source archive against the exact local Git tree byte-for-byte.
 git cat-file -e "$SOURCE^{commit}" || die "Fetch approved source commit first"
-git archive --format=tar --prefix="rcat-pdfhub-source-$SOURCE/" "$SOURCE" | gzip -n -9 > "$work/local.tar.gz"
-cmp "$archive" "$work/local.tar.gz" || die "Local source archive differs"
+git archive --format=tar --prefix="rcat-pdfhub-source-$SOURCE/" "$SOURCE" > "$work/local.tar"
+gzip -dc "$archive" > "$work/signed.tar"
+cmp "$work/signed.tar" "$work/local.tar" || die "Local source archive differs"
 mkdir "$work/context"
 git archive "$SOURCE" apps/web | tar -xf - -C "$work/context"
 python3 - "$receipt" "$work/context" "$SOURCE" <<'PY'
