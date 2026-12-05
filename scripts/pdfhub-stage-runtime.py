@@ -391,6 +391,7 @@ def _docker_archive(source, destination, manifest_digest, tag):
         need(isinstance(layers, list) and 0 < len(layers) <= 256, "Invalid runnable layer set")
         descriptors = [manifest_descriptor, config, *layers]
         names = []
+        written = {}
 
         def add_json(filename, value):
             raw = json.dumps(value, separators=(",", ":")).encode("ascii")
@@ -399,11 +400,19 @@ def _docker_archive(source, destination, manifest_digest, tag):
             entry.mode = 0o600
             out.addfile(entry, io.BytesIO(raw))
 
-        for descriptor in descriptors:
+        for position, descriptor in enumerate(descriptors):
             digest = descriptor["digest"]
             need(OCI_ID.fullmatch(digest) is not None, "Invalid runnable blob")
             blob_name = "blobs/sha256/" + digest.removeprefix("sha256:")
-            need(blob_name not in names, "Duplicate runnable blob")
+            # Repeated layer references are valid: preserve their positions in
+            # the signed manifest and legacy Layers list, but emit one CAS member.
+            # Never permit a layer to alias the manifest/config or conflicting metadata.
+            if blob_name in written:
+                prior_position, prior_descriptor = written[blob_name]
+                need(position >= 2 and prior_position >= 2
+                     and descriptor == prior_descriptor, "Conflicting runnable blob reference")
+                names.append(blob_name)
+                continue
             oci.object_blob(archive, descriptor, collect=False)
             member = archive.getmember(blob_name)
             entry = tarfile.TarInfo(blob_name)
@@ -411,6 +420,7 @@ def _docker_archive(source, destination, manifest_digest, tag):
             entry.mode = 0o600
             with archive.extractfile(member) as stream:
                 out.addfile(entry, stream)
+            written[blob_name] = (position, descriptor)
             names.append(blob_name)
         add_json("oci-layout", {"imageLayoutVersion": "1.0.0"})
         add_json("index.json", {"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json",
