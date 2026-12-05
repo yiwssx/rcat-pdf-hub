@@ -574,8 +574,12 @@ def _web_repair_inventory(plan, *, failed_web=False):
         if name == "web" and failed_web:
             need(state["Status"] == "exited" and state["ExitCode"] == 1,
                  "Require observed failed Web baseline")
-            need(not row.get("Mounts") and row["HostConfig"]["ReadonlyRootfs"] is True,
-                 "Unexpected Web persistence or root filesystem")
+            need(all(m.get("Type") == "tmpfs" and m.get("Destination") == "/tmp"
+                     for m in row.get("Mounts", []))
+                 and row["HostConfig"]["ReadonlyRootfs"] is True
+                 and row["Config"].get("User") == "nextjs"
+                 and "ALL" in (row["HostConfig"].get("CapDrop") or []),
+                 "Unexpected Web persistence, user or root filesystem")
         else:
             need(state["Running"] is True, "Healthy sibling not running")
             if name in ("api", "postgres", "valkey"):
