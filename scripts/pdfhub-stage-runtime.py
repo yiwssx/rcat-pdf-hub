@@ -22,6 +22,7 @@ import sys
 import stat
 import tarfile
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "rcat-pdfhub-stage"
@@ -539,6 +540,174 @@ def deploy_initial(directory, receipt_sha256, machine_id, vendor_ids):
         os.close(fd)
 
 
+# Exact repair of the observed failed Web slot, not a generic rotation policy.
+WEB_REPAIR_APPS = {
+    "api": "sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f",
+    "web": oci.WEB_BASELINE_IMAGE,
+    "gotenberg": "sha256:9566ad4813d5b89527052fff841276e94239ad30ed51391ad50cd6364b87e38c",
+}
+WEB_REPAIR_VENDORS = {
+    "postgres": "sha256:3725f4e2499eef5134592b3b4ab79a543ed7f8e533b05b5b637af926630f6650",
+    "valkey": "sha256:4934d214fd7e091d4ee77b398945b3fd62c6dd0ac71d8b79e2e3cbad8364f3b1",
+    "caddy": "sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b",
+}
+WEB_REPAIR_IPAM = {"networks": {"stage_data": {"internal": True, "ipam": {
+    "driver": "default", "config": [{"subnet": "172.16.0.0/27"}]}}}}
+
+
+def _web_repair_inventory(plan, *, failed_web=False):
+    ids = _docker("ps", "-aq", "--no-trunc", "--filter",
+                  "label=com.docker.compose.project=" + PROJECT).splitlines()
+    need(len(ids) == len(plan["services"]) and len(set(ids)) == len(ids)
+         and all(re.fullmatch(r"[a-f0-9]{64}", x) for x in ids), "Stage inventory differs")
+    rows = {}
+    for row in json.loads(_docker("container", "inspect", *ids)):
+        labels = row["Config"]["Labels"]
+        name = labels.get("com.docker.compose.service")
+        need(name in plan["services"] and name not in rows
+             and labels.get("com.docker.compose.project") == PROJECT
+             and row.get("Name") == "/" + PROJECT + "-" + name + "-1"
+             and row["Image"] == plan["services"][name]["image"]
+             and row["HostConfig"]["Privileged"] is False
+             and row["HostConfig"]["NetworkMode"] != "host", "Stage container identity differs")
+        state = row["State"]
+        if name == "web" and failed_web:
+            need(state["Status"] == "exited" and state["ExitCode"] == 1,
+                 "Require observed failed Web baseline")
+            need(not row.get("Mounts") and row["HostConfig"]["ReadonlyRootfs"] is True,
+                 "Unexpected Web persistence or root filesystem")
+        else:
+            need(state["Running"] is True, "Healthy sibling not running")
+            if name in ("api", "postgres", "valkey"):
+                need(state["Health"]["Status"] == "healthy", "Healthy dependency differs")
+        rows[name] = row["Id"]
+    need(set(rows) == set(plan["services"]), "Incomplete Stage inventory")
+    return rows
+
+
+def _web_repair_networks(plan):
+    for key, spec in plan["networks"].items():
+        name = PROJECT + "_" + key
+        row = json.loads(_docker("network", "inspect", name))[0]
+        labels = row.get("Labels") or {}
+        need(labels.get("com.docker.compose.project") == PROJECT
+             and labels.get("com.docker.compose.network") == key
+             and row["Driver"] == "bridge" and row["Scope"] == "local"
+             and row["Internal"] == spec.get("internal", False), "Stage network differs")
+        if key == "stage_data":
+            need(any(x.get("Subnet") == "172.16.0.0/27" for x in row["IPAM"]["Config"]),
+                 "Stage data IPAM differs")
+    for key in VOLUME_KEYS:
+        row = json.loads(_docker("volume", "inspect", PROJECT + "_" + key))[0]
+        labels = row.get("Labels") or {}
+        need(row["Driver"] == "local" and not row.get("Options")
+             and labels.get("com.docker.compose.project") == PROJECT
+             and labels.get("com.docker.compose.volume") == key
+             and labels.get("rcat.target") == PROJECT, "Stage volume differs")
+
+
+def _wait_web():
+    # Caddy serves the ordinary Web root, not merely API health.
+    for attempt in range(30):
+        conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=5)
+        try:
+            conn.request("GET", "/")
+            response = conn.getresponse()
+            if response.status == 200 and "text/html" in (response.getheader("Content-Type") or ""):
+                return
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            conn.close()
+        if attempt < 29:
+            time.sleep(2)
+    raise StageError("Web root did not become ready")
+
+
+def replace_failed_web(directory, receipt_sha256, machine_id):
+    """Explicit local root repair of only the admitted failed Stage Web container."""
+    need(os.geteuid() == 0 and sys.flags.isolated and sys.dont_write_bytecode,
+         "Explicit isolated local root action required")
+    need(re.fullmatch(r"[a-f0-9]{32}", machine_id) is not None
+         and Path("/etc/machine-id").read_text("ascii").strip() == machine_id,
+         "Wrong approved Stage host")
+    _protected(STAGE_ROOT, directory=True)
+    _protected(STAGE_KEY)
+    need(oci.sha256_path(STAGE_KEY) == STAGE_KEY_SHA256, "Existing signer differs")
+    _protected(directory, directory=True)
+    need(Path("/var/lib/rcat-pdfhub-stage-intake") in directory.parents,
+         "Require existing private Stage custody")
+    for name in ("web-replacement.json", "web-replacement.sig", "web.oci.tar"):
+        _protected(directory / name)
+    need(re.fullmatch(r"[a-f0-9]{64}", receipt_sha256) is not None
+         and oci.sha256_path(directory / "web-replacement.json") == receipt_sha256,
+         "Exact approved Web receipt differs")
+    record = oci.verify_web_replacement(directory, STAGE_KEY)
+    image = record["image"]["image_manifest_digest"]
+    old_plan = compose_plan(WEB_REPAIR_APPS, WEB_REPAIR_VENDORS)
+    plan = compose_plan({**WEB_REPAIR_APPS, "web": image}, WEB_REPAIR_VENDORS)
+    fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        base = STAGE_ROOT / "initial-compose.json"
+        ipam = STAGE_ROOT / "stage-data-ipam.json"
+        override = STAGE_ROOT / "stage-web-replacement.json"
+        for path in (base, ipam):
+            _protected(path)
+        need(json.loads(base.read_text()) == old_plan
+             and json.loads(ipam.read_text()) == WEB_REPAIR_IPAM, "Protected Stage Compose model differs")
+        need(not os.path.lexists(override), "Existing Web replacement requires reconciliation")
+        env = _stage_env(STAGE_ROOT / "stage.env")
+        _require_containerd()
+        _validate_loaded(old_plan)
+        _web_repair_networks(old_plan)
+        before = _web_repair_inventory(old_plan, failed_web=True)
+        need(oci.sha256_path(directory / "web-replacement.json") == receipt_sha256
+             and oci.sha256_path(directory / "web.oci.tar") == record["image"]["archive_sha256"],
+             "Signed Web evidence changed")
+        tag = "rcat-pdf-hub/web:stage-" + oci.WEB_REPLACEMENT_SOURCE
+        tags = _docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines()
+        if tag not in tags:
+            with tempfile.TemporaryDirectory(prefix="pdfhub-web-load-", dir=STAGE_ROOT) as tmp:
+                archive = Path(tmp) / "web.tar"
+                need(_docker_archive(directory / "web.oci.tar", archive, image, tag) == image,
+                     "Signed manifest differs")
+                _docker("image", "load", "--input", str(archive), timeout=900)
+        rows = json.loads(_docker("image", "inspect", tag))
+        need(len(rows) == 1 and rows[0]["Id"] == image
+             and rows[0]["Os"] == "linux" and rows[0]["Architecture"] == "amd64",
+             "Actual Web Engine ID differs")
+        labels = rows[0]["Config"]["Labels"]
+        need(labels.get("org.opencontainers.image.revision") == oci.WEB_REPLACEMENT_SOURCE
+             and labels.get("org.opencontainers.image.source") == oci.SOURCE_REPO,
+             "Loaded Web source identity differs")
+        _validate_loaded(plan)
+        need(_web_repair_inventory(old_plan, failed_web=True) == before, "Stage inventory changed")
+        with override.open("x", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump({"services": {"web": {"image": image}}}, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.fsync(fd)
+        prefix = ("compose", "--project-name", PROJECT, "--project-directory", str(STAGE_ROOT),
+                  "--env-file", "/dev/null", "-f", str(base), "-f", str(ipam), "-f", str(override))
+        _docker(*prefix, "config", "--quiet", env=env)
+        # Only the failed Web slot; never down, remove volumes, restart siblings, or pull.
+        _docker(*prefix, "up", "--detach", "--no-deps", "--no-build", "--pull", "never", "web",
+                env=env, timeout=210)
+        _wait_web()
+        after = _web_repair_inventory(plan)
+        need(all(after[k] == before[k] for k in before if k != "web")
+             and after["web"] != before["web"], "Sibling identity changed or Web not replaced")
+        _observe_deployed(plan)
+        _web_repair_networks(plan)
+        return {"status": "healthy", "project": PROJECT, "component": "web",
+                "web_image_id": image, "unchanged_sibling_count": 8,
+                "receipt_sha256": receipt_sha256, "production_execution_enabled": False}
+    finally:
+        os.close(fd)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -558,6 +727,10 @@ def main() -> None:
     deploy.add_argument("--machine-id", required=True)
     for vendor in VENDOR_NAMES:
         deploy.add_argument("--" + vendor + "-image-id", required=True)
+    repair = sub.add_parser("replace-failed-web", help="Replace only the exact failed Stage Web slot")
+    repair.add_argument("candidate", type=Path)
+    repair.add_argument("--receipt-sha256", required=True)
+    repair.add_argument("--machine-id", required=True)
     args = parser.parse_args()
     if args.mode == "plan":
         result = compose_plan(image_ids(args.candidate, args.trusted_public_key),
@@ -572,6 +745,9 @@ def main() -> None:
              and Path("/etc/machine-id").read_text("ascii").strip() == args.machine_id,
              "Wrong explicitly approved Stage host")
         print(json.dumps(_import_stage_images(args.candidate, args.receipt_sha256), sort_keys=True))
+    elif args.mode == "replace-failed-web":
+        os.umask(0o077)
+        print(json.dumps(replace_failed_web(args.candidate, args.receipt_sha256, args.machine_id), sort_keys=True))
     elif args.mode == "deploy-initial":
         os.umask(0o077)
         print(json.dumps(deploy_initial(args.candidate, args.receipt_sha256, args.machine_id,
