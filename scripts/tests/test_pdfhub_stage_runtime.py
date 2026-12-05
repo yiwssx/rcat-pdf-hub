@@ -82,6 +82,29 @@ class StageRuntimeTests(unittest.TestCase):
             self.assertEqual(model["services"]["caddy"]["ports"][0]["host_ip"], "127.0.0.1")
             self.assertEqual(str(model["services"]["caddy"]["ports"][0]["published"]), str(runtime.PORT))
 
+    def test_fresh_target_refuses_existing_project(self):
+        with patch.object(runtime, "_docker", return_value=runtime.PROJECT + "-api-1"):
+            with self.assertRaisesRegex(runtime.StageError, "already exist"):
+                runtime._fresh_target()
+
+    def test_loaded_images_must_be_exact_local_ids(self):
+        model = runtime.compose_plan(self.apps, self.vendor)
+        with patch.object(runtime, "_docker", return_value=json.dumps([{"Id": "sha256:" + "f"*64,
+                        "Os": "linux", "Architecture": "amd64"}])):
+            with self.assertRaisesRegex(runtime.StageError, "not available"):
+                runtime._validate_loaded(model)
+
+    def test_only_dedicated_secrets_accepted_as_literal(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runtime, "_protected"):
+            file = Path(tmp) / "stage.env"
+            values = {key: "a"*32 for key in runtime.SECRET_KEYS}
+            values["PDFHUB_STAGE_LOCAL_ADMIN_PASSWORD_HASH"] = "$argon2id$literal"
+            file.write_text("".join(key + "=" + value + "\n" for key, value in values.items()))
+            self.assertEqual(runtime._stage_env(file), values)
+            file.write_text(file.read_text() + "COMPOSE_PROJECT_NAME=production\n")
+            with self.assertRaises(runtime.StageError):
+                runtime._stage_env(file)
+
     def test_bad_image_reference_or_missing_component_refused(self):
         for bad in ("latest", "postgres:18.6-bookworm", "sha256:" + "a" * 12):
             with self.assertRaisesRegex(runtime.StageError, "immutable"):

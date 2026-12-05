@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Prepare a private PDF Hub Stage runtime plan; never mutate a Docker host.
+"""Plan or explicitly deploy the initial private PDF Hub Stage runtime.
 
-The candidate verifier's signed source and 3-component receipt are reused.
-A plan is NOT a deployment approval, host preflight, or recovery receipt.
+Plan and health remain read-only. Initial deployment requires the local root
+operator, exact approved candidate, existing private secrets and local images.
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
+import os
+import socket
+import subprocess
 import contextlib
 import http.client
 import importlib.util
@@ -256,6 +260,164 @@ def read_health(path: str) -> dict:
         conn.close()
 
 
+STAGE_ROOT = Path("/etc/rcat-pdfhub-stage")
+STAGE_KEY = Path("/etc/rcat-stage-exec/pdf-l3-public.pem")
+STAGE_KEY_SHA256 = "8e8ec5bcd4158413f33df62051ffc368cc509235986faaa1ef1def299a1d7cb5"
+SECRET_KEYS = {"PDFHUB_STAGE_" + name for name in (
+    "POSTGRES_PASSWORD", "LOCAL_ADMIN_PASSWORD_HASH", "WEBHOOK_MASTER_SECRET",
+    "API_KEY_PEPPER", "ADMIN_API_KEY", "DOWNLOAD_SIGNING_SECRET", "AUTH_TOKEN_SECRET")}
+
+
+def _protected(path: Path, *, directory=False, private=True):
+    need(path.is_absolute() and path == path.resolve(strict=True), "Untrusted Stage path")
+    for parent in path.parents:
+        st = parent.lstat()
+        need(stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022,
+             "Untrusted Stage ancestor")
+    st = path.lstat()
+    need(st.st_uid == 0 and not st.st_mode & 0o022
+         and (stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode) and st.st_nlink == 1)
+         and (not private or stat.S_IMODE(st.st_mode) == (0o700 if directory else 0o600)),
+         "Protected Stage input required")
+
+
+def _docker(*args, timeout=30, env=None):
+    environment = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C",
+                   "HOME": "/nonexistent", "DOCKER_CONFIG": "/nonexistent"}
+    if env:
+        environment.update(env)
+    try:
+        return subprocess.run(["/usr/bin/docker", "--host", "unix:///var/run/docker.sock", *args],
+                              env=environment, cwd="/", stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              text=True, timeout=timeout, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        raise StageError("Fixed Stage Docker operation failed") from None
+
+
+def _fresh_target():
+    # Refuse all existing resources, including stopped containers and
+    # unlabelled collisions with the fixed Compose-generated names.
+    for args, key in ((("ps", "-a"), "Names"), (("volume", "ls"), "Name"), (("network", "ls"), "Name")):
+        names = _docker(*args, "--format", "{{." + key + "}}").splitlines()
+        need(not any(n.startswith(PROJECT + "-") or n.startswith(PROJECT + "_") for n in names),
+             "Stage resources already exist; do not use first deployment")
+        need(not _docker(*args, "--filter", "label=com.docker.compose.project=" + PROJECT, "-q"),
+             "Existing Stage project labels; do not overwrite")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        try:
+            listener.bind(("127.0.0.1", PORT))
+        except OSError:
+            raise StageError("Stage loopback port unavailable") from None
+
+
+def _stage_env(path):
+    _protected(path)
+    need(0 < path.stat().st_size <= 16384, "Stage secrets file invalid")
+    values = {}
+    # Treat values literally (including $ in password hashes), never source
+    # shell code or accept arbitrary COMPOSE/DOCKER environment settings.
+    for line in path.read_text("utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        need(sep == "=" and key in SECRET_KEYS and key not in values and value
+             and not any(ch in value for ch in ("\r", "\n", "\0")),
+             "Require only existing dedicated Stage secret assignments")
+        if key == "PDFHUB_STAGE_POSTGRES_PASSWORD":
+            need(re.fullmatch(r"[A-Za-z0-9._~-]{16,256}", value) is not None,
+                 "Stage database password must be URI-safe")
+        values[key] = value
+    need(set(values) == SECRET_KEYS, "Existing dedicated Stage secrets incomplete")
+    return values
+
+
+def _validate_loaded(plan):
+    for image in set(service["image"] for service in plan["services"].values()):
+        rows = json.loads(_docker("image", "inspect", image))
+        need(isinstance(rows, list) and len(rows) == 1
+             and rows[0].get("Id") == image and rows[0].get("Os") == "linux"
+             and rows[0].get("Architecture") == "amd64",
+             "Exact approved local Stage image not available")
+
+
+def _observe_deployed(plan):
+    expected = plan["services"]
+    ids = _docker("ps", "-aq", "--no-trunc", "--filter",
+                  "label=com.docker.compose.project=" + PROJECT).splitlines()
+    need(len(ids) == len(expected) and len(set(ids)) == len(ids)
+         and all(re.fullmatch(r"[a-f0-9]{64}", x) for x in ids),
+         "Unexpected Stage container inventory")
+    observed = {}
+    for item in json.loads(_docker("container", "inspect", *ids)):
+        labels = item["Config"]["Labels"]
+        name = labels.get("com.docker.compose.service")
+        need(name in expected and name not in observed
+             and labels.get("com.docker.compose.project") == PROJECT
+             and item["State"]["Running"] is True
+             and item["Image"] == expected[name]["image"]
+             and item["HostConfig"]["Privileged"] is False
+             and item["HostConfig"]["NetworkMode"] != "host",
+             "Stage deployed container differs")
+        bindings = item["HostConfig"]["PortBindings"] or {}
+        need(bindings == ({"80/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(PORT)}]}
+                          if name == "caddy" else {}), "Unexpected Stage port binding")
+        observed[name] = item["Image"]
+    need(set(observed) == set(expected), "Incomplete deployed Stage")
+    verify_health(read_health("/healthz"), read_health("/readyz"))
+
+
+def deploy_initial(directory, receipt_sha256, machine_id, vendor_ids):
+    """Explicit local operator action, never default or automatic approval.
+
+    Only already-loaded immutable images and existing Stage secrets; this
+    does not import an OCI archive, provision credentials, or upgrade data.
+    """
+    need(os.geteuid() == 0 and sys.flags.isolated and sys.dont_write_bytecode,
+         "Explicit isolated local root action required")
+    need(re.fullmatch(r"[a-f0-9]{32}", machine_id) is not None
+         and Path("/etc/machine-id").read_text("ascii").strip() == machine_id,
+         "Wrong explicitly approved Stage host")
+    need(re.fullmatch(r"[a-f0-9]{64}", receipt_sha256) is not None, "Exact approved receipt required")
+    _protected(STAGE_ROOT, directory=True)
+    _protected(STAGE_KEY, private=True)
+    need(oci.sha256_path(STAGE_KEY) == STAGE_KEY_SHA256, "Existing enrolled signer differs")
+    _protected(directory, directory=True)
+    need(Path("/var/lib/rcat-pdfhub-stage-intake") in directory.parents,
+         "Require existing private Stage custody")
+    for name in ("candidate.json", "candidate.sig", *(f"{n}.oci.tar" for n in oci.COMPONENTS)):
+        _protected(directory / name)
+    need(oci.sha256_path(directory / "candidate.json") == receipt_sha256,
+         "Approved signed candidate differs")
+    env = _stage_env(STAGE_ROOT / "stage.env")
+    sock = Path("/var/run/docker.sock").stat()
+    need(stat.S_ISSOCK(sock.st_mode) and sock.st_uid == 0, "Local Docker socket required")
+    plan = compose_plan(image_ids(directory, STAGE_KEY), vendor_ids)
+    need(oci.sha256_path(directory / "candidate.json") == receipt_sha256, "Signed receipt changed")
+    # Reuse protected directory lock; no service, timer, or new credential.
+    fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        config = STAGE_ROOT / "initial-compose.json"
+        _fresh_target()
+        _validate_loaded(plan)
+        with config.open("x", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            json.dump(plan, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.fsync(fd)
+        prefix = ("compose", "--project-name", PROJECT, "--project-directory", str(STAGE_ROOT),
+                  "--env-file", "/dev/null", "-f", str(config))
+        _docker(*prefix, "config", "--quiet", env=env)
+        _fresh_target()
+        _docker(*prefix, "up", "--detach", "--no-build", "--pull", "never", "--wait",
+                "--wait-timeout", "180", timeout=210, env=env)
+        _observe_deployed(plan)
+        return {"status": "healthy", "project": PROJECT, "receipt_sha256": receipt_sha256,
+                "production_execution_enabled": False}
+    finally:
+        os.close(fd)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -265,12 +427,22 @@ def main() -> None:
     for vendor in VENDOR_NAMES:
         plan.add_argument("--" + vendor + "-image-id", required=True)
     sub.add_parser("health", help="Read-only check proposed Stage loopback endpoint, not deployment identity")
+    deploy = sub.add_parser("deploy-initial", help="Explicit local initial Stage deployment; no imports or upgrade")
+    deploy.add_argument("candidate", type=Path)
+    deploy.add_argument("--receipt-sha256", required=True)
+    deploy.add_argument("--machine-id", required=True)
+    for vendor in VENDOR_NAMES:
+        deploy.add_argument("--" + vendor + "-image-id", required=True)
     args = parser.parse_args()
     if args.mode == "plan":
         result = compose_plan(image_ids(args.candidate, args.trusted_public_key),
                               {vendor: getattr(args, vendor + "_image_id") for vendor in VENDOR_NAMES})
         print(json.dumps(result, indent=2))
         print("PDFHUB_STAGE_PLAN=PREPARATION_ONLY; HOST_ADMISSION=BLOCKED; DEPLOY=NOT_EXECUTED", file=sys.stderr)
+    elif args.mode == "deploy-initial":
+        os.umask(0o077)
+        print(json.dumps(deploy_initial(args.candidate, args.receipt_sha256, args.machine_id,
+                     {name: getattr(args, name + "_image_id") for name in VENDOR_NAMES}), sort_keys=True))
     else:
         verify_health(read_health("/healthz"), read_health("/readyz"))
         print("PDFHUB_STAGE_HTTP_HEALTH=PASS; RUNTIME_IDENTITY_NOT_CLAIMED")
@@ -281,5 +453,5 @@ if __name__ == "__main__":
         main()
     except (StageError, oci.EvidenceError, OSError, ValueError, KeyError, TypeError, tarfile.TarError,
             http.client.HTTPException) as exc:
-        print("PDFHUB_STAGE_RUNTIME_BLOCKED: " + str(exc), file=sys.stderr)
+        print("PDFHUB_STAGE_RUNTIME_BLOCKED: " + (str(exc) if isinstance(exc, StageError) else type(exc).__name__), file=sys.stderr)
         raise SystemExit(1) from exc
