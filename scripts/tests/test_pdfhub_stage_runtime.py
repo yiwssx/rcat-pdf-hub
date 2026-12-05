@@ -82,6 +82,89 @@ class StageRuntimeTests(unittest.TestCase):
             self.assertEqual(model["services"]["caddy"]["ports"][0]["host_ip"], "127.0.0.1")
             self.assertEqual(str(model["services"]["caddy"]["ports"][0]["published"]), str(runtime.PORT))
 
+    def test_private_docker_archive_has_only_signed_runnable_blobs_and_fixed_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.oci.tar"
+            dest = Path(tmp) / "image.tar"
+            fixture(source, nested=True)
+            observed = runtime.oci.inspect_archive(source)
+            tag = "rcat-pdf-hub/api:stage-" + runtime.oci.SOURCE_SHA
+            value = runtime._docker_archive(source, dest, observed["image_manifest_digest"], tag)
+            with tarfile.open(dest) as tar:
+                manifest = json.load(tar.extractfile("manifest.json"))
+                self.assertEqual(manifest[0]["RepoTags"], [tag])
+                self.assertEqual(value, observed["image_manifest_digest"])
+                signed_name = "blobs/sha256/" + value[7:]
+                signed = json.load(tar.extractfile(signed_name))
+                self.assertEqual(manifest[0]["Config"], "blobs/sha256/" + signed["config"]["digest"][7:])
+                index = json.load(tar.extractfile("index.json"))
+                self.assertEqual(json.load(tar.extractfile("oci-layout")), {"imageLayoutVersion": "1.0.0"})
+                self.assertEqual(len(index["manifests"]), 1)
+                descriptor = index["manifests"][0]
+                self.assertEqual(descriptor["digest"], value)
+                self.assertEqual(descriptor["annotations"]["io.containerd.image.name"], "docker.io/" + tag)
+                self.assertEqual(descriptor["annotations"]["org.opencontainers.image.ref.name"], tag)
+                self.assertEqual(set(tar.getnames()),
+                                 {"manifest.json", "index.json", "oci-layout", signed_name,
+                                  manifest[0]["Config"], *manifest[0]["Layers"]})
+                with tarfile.open(source) as original:
+                    self.assertEqual(tar.extractfile(signed_name).read(), original.extractfile(signed_name).read())
+
+    def test_private_docker_archive_refuses_tampered_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.oci.tar"
+            tampered = Path(tmp) / "tampered.oci.tar"
+            dest = Path(tmp) / "image.tar"
+            fixture(source, nested=True)
+            observed = runtime.oci.inspect_archive(source)
+            digest = observed["image_manifest_digest"]
+            with tarfile.open(source, "r:") as original:
+                manifest = json.load(original.extractfile("blobs/sha256/" + digest[7:]))
+                config_name = "blobs/sha256/" + manifest["config"]["digest"][7:]
+                with tarfile.open(tampered, "w") as output:
+                    for member in original.getmembers():
+                        if member.isfile():
+                            raw = original.extractfile(member).read()
+                            if member.name == config_name:
+                                raw = bytes([raw[0] ^ 1]) + raw[1:]
+                            output.addfile(member, io.BytesIO(raw))
+                        else:
+                            output.addfile(member)
+            with self.assertRaises((runtime.oci.EvidenceError, runtime.StageError)):
+                runtime._docker_archive(tampered, dest, digest,
+                                        "rcat-pdf-hub/api:stage-" + runtime.oci.SOURCE_SHA)
+
+    def test_containerd_store_is_required(self):
+        with patch.object(runtime, "_docker", return_value=json.dumps(
+                [["driver-type", "io.containerd.snapshotter.v1"]])):
+            runtime._require_containerd()
+        with patch.object(runtime, "_docker", return_value=json.dumps([["Backing Filesystem", "extfs"]])):
+            with self.assertRaisesRegex(runtime.StageError, "containerd"):
+                runtime._require_containerd()
+
+    def test_fresh_target_refuses_existing_project(self):
+        with patch.object(runtime, "_docker", return_value=runtime.PROJECT + "-api-1"):
+            with self.assertRaisesRegex(runtime.StageError, "already exist"):
+                runtime._fresh_target()
+
+    def test_loaded_images_must_be_exact_local_ids(self):
+        model = runtime.compose_plan(self.apps, self.vendor)
+        with patch.object(runtime, "_docker", return_value=json.dumps([{"Id": "sha256:" + "f"*64,
+                        "Os": "linux", "Architecture": "amd64"}])):
+            with self.assertRaisesRegex(runtime.StageError, "not available"):
+                runtime._validate_loaded(model)
+
+    def test_only_dedicated_secrets_accepted_as_literal(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runtime, "_protected"):
+            file = Path(tmp) / "stage.env"
+            values = {key: "a"*32 for key in runtime.SECRET_KEYS}
+            values["PDFHUB_STAGE_LOCAL_ADMIN_PASSWORD_HASH"] = "$argon2id$literal"
+            file.write_text("".join(key + "=" + value + "\n" for key, value in values.items()))
+            self.assertEqual(runtime._stage_env(file), values)
+            file.write_text(file.read_text() + "COMPOSE_PROJECT_NAME=production\n")
+            with self.assertRaises(runtime.StageError):
+                runtime._stage_env(file)
+
     def test_bad_image_reference_or_missing_component_refused(self):
         for bad in ("latest", "postgres:18.6-bookworm", "sha256:" + "a" * 12):
             with self.assertRaisesRegex(runtime.StageError, "immutable"):
@@ -138,7 +221,7 @@ class StageRuntimeTests(unittest.TestCase):
             with self.assertRaises(runtime.StageError):
                 runtime.verify_recovery_preconditions(plan, **{**args, **changes})
 
-    def test_real_synthetic_signature_and_config_digest_admission(self):
+    def test_real_synthetic_signature_and_manifest_digest_admission(self):
         # A disposable test key and synthetic image bytes only; never real private inputs.
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
             root = Path(tmp)
@@ -154,9 +237,7 @@ class StageRuntimeTests(unittest.TestCase):
                 fixture(archive, nested=True)
                 info = runtime.oci.inspect_archive(archive)
                 (root / f"{component}.metadata.json").write_text(json.dumps(info), encoding="utf-8")
-                with tarfile.open(archive, "r:") as tar:
-                    m = json.load(tar.extractfile("blobs/sha256/" + info["image_manifest_digest"].split(":")[1]))
-                    expected[component] = m["config"]["digest"]
+                expected[component] = info["image_manifest_digest"]
             receipt = runtime.oci.create_receipt(root, runtime.oci.SOURCE_SHA, pub)
             sig = root / "candidate.sig"
             subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(receipt)],
