@@ -139,7 +139,7 @@ for component in api web gotenberg; do
     --provenance=mode=max,version=v1 \
     --label "org.opencontainers.image.revision=$APP_SHA" \
     --label 'org.opencontainers.image.source=https://github.com/yiwssx/rcat-pdf-hub' \
-    --output "type=oci,dest=$archive" "$context_path"
+    --output "type=oci,dest=$archive,name=rcat-pdf-hub/${component}:stage-${APP_SHA}" "$context_path"
   chmod 600 "$archive"
   python3 scripts/pdfhub-stage-oci.py inspect "$archive" "$APP_SHA" \
     > "$candidate/$component.metadata.json" || die "OCI/BuildKit SLSA verification failed: $component"
