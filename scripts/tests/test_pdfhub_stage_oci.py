@@ -32,7 +32,8 @@ def fixture(path: Path, *, with_attest: bool = True, bad_subject: bool = False,
             wrong_label: bool = False, broken_layer: bool = False,
             predicate_type: str = stage.SLSA_TYPE, nested: bool = False,
             corrupt_index: bool = False, extra_image: bool = False,
-            source_sha: str = stage.SOURCE_SHA) -> None:
+            source_sha: str = stage.SOURCE_SHA, repeated_layer: bool = False,
+            conflicting_layer: bool = False) -> None:
     blobs = {}
 
     def put(blob: bytes, media_type: str) -> dict:
@@ -46,7 +47,12 @@ def fixture(path: Path, *, with_attest: bool = True, bad_subject: bool = False,
         "org.opencontainers.image.source": stage.SOURCE_REPO,
     }}}), "application/vnd.oci.image.config.v1+json")
     layer = put(b"valid-image-layer-bytes", "application/vnd.oci.image.layer.v1.tar+gzip")
-    manifest = put(as_json({"schemaVersion": 2, "config": config, "layers": [layer]}),
+    layers = [layer]
+    if repeated_layer:
+        layers.append(dict(layer))
+    if conflicting_layer:
+        layers.append({**layer, "size": layer["size"] + 1})
+    manifest = put(as_json({"schemaVersion": 2, "config": config, "layers": layers}),
                    "application/vnd.oci.image.manifest.v1+json")
     manifest["platform"] = {"os": "linux", "architecture": "amd64"}
     descriptors = [manifest]

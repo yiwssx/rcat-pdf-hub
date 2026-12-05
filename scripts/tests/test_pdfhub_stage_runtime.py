@@ -110,6 +110,42 @@ class StageRuntimeTests(unittest.TestCase):
                 with tarfile.open(source) as original:
                     self.assertEqual(tar.extractfile(signed_name).read(), original.extractfile(signed_name).read())
 
+    def test_private_docker_archive_preserves_repeated_layers_without_duplicate_members(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.oci.tar"
+            dest = Path(tmp) / "image.tar"
+            fixture(source, nested=True, repeated_layer=True)
+            observed = runtime.oci.inspect_archive(source)
+            digest = observed["image_manifest_digest"]
+            tag = "rcat-pdf-hub/web:stage-" + runtime.oci.SOURCE_SHA
+            self.assertEqual(runtime._docker_archive(source, dest, digest, tag), digest)
+            signed_name = "blobs/sha256/" + digest[7:]
+            with tarfile.open(dest) as tar, tarfile.open(source) as original:
+                raw = original.extractfile(signed_name).read()
+                self.assertEqual(tar.extractfile(signed_name).read(), raw)
+                signed = json.loads(raw)
+                expected = ["blobs/sha256/" + layer["digest"][7:] for layer in signed["layers"]]
+                legacy = json.load(tar.extractfile("manifest.json"))[0]
+                self.assertEqual(legacy["Layers"], expected)
+                self.assertEqual(len(expected), 2)
+                self.assertEqual(expected[0], expected[1])
+                self.assertEqual(len(tar.getnames()), len(set(tar.getnames())))
+                self.assertEqual(tar.extractfile(expected[0]).read(), original.extractfile(expected[0]).read())
+                self.assertEqual(json.load(tar.extractfile("index.json"))["manifests"][0]["digest"], digest)
+
+    def test_private_docker_archive_refuses_conflicting_repeated_layer_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.oci.tar"
+            dest = Path(tmp) / "image.tar"
+            fixture(source, conflicting_layer=True)
+            with tarfile.open(source) as tar:
+                digest = json.load(tar.extractfile("index.json"))["manifests"][0]["digest"]
+            with self.assertRaisesRegex(runtime.StageError, "Conflicting runnable blob reference"):
+                runtime._docker_archive(source, dest, digest,
+                                        "rcat-pdf-hub/web:stage-" + runtime.oci.SOURCE_SHA)
+            with self.assertRaisesRegex(runtime.oci.EvidenceError, "size"):
+                runtime.oci.inspect_archive(source)
+
     def test_private_docker_archive_refuses_tampered_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "source.oci.tar"
