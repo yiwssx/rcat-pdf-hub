@@ -97,6 +97,30 @@ class StageRuntimeTests(unittest.TestCase):
                 self.assertEqual(set(tar.getnames()),
                                  {"manifest.json", manifest[0]["Config"], *manifest[0]["Layers"]})
 
+    def test_private_docker_archive_refuses_tampered_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.oci.tar"
+            tampered = Path(tmp) / "tampered.oci.tar"
+            dest = Path(tmp) / "image.tar"
+            fixture(source, nested=True)
+            observed = runtime.oci.inspect_archive(source)
+            digest = observed["image_manifest_digest"]
+            with tarfile.open(source, "r:") as original:
+                manifest = json.load(original.extractfile("blobs/sha256/" + digest[7:]))
+                config_name = "blobs/sha256/" + manifest["config"]["digest"][7:]
+                with tarfile.open(tampered, "w") as output:
+                    for member in original.getmembers():
+                        if member.isfile():
+                            raw = original.extractfile(member).read()
+                            if member.name == config_name:
+                                raw = bytes([raw[0] ^ 1]) + raw[1:]
+                            output.addfile(member, io.BytesIO(raw))
+                        else:
+                            output.addfile(member)
+            with self.assertRaises((runtime.oci.EvidenceError, runtime.StageError)):
+                runtime._docker_archive(tampered, dest, digest,
+                                        "rcat-pdf-hub/api:stage-" + runtime.oci.SOURCE_SHA)
+
     def test_fresh_target_refuses_existing_project(self):
         with patch.object(runtime, "_docker", return_value=runtime.PROJECT + "-api-1"):
             with self.assertRaisesRegex(runtime.StageError, "already exist"):
