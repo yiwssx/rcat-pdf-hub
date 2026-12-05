@@ -93,9 +93,22 @@ class StageRuntimeTests(unittest.TestCase):
             with tarfile.open(dest) as tar:
                 manifest = json.load(tar.extractfile("manifest.json"))
                 self.assertEqual(manifest[0]["RepoTags"], [tag])
-                self.assertEqual(manifest[0]["Config"], "blobs/sha256/" + value[7:])
+                self.assertEqual(value, observed["image_manifest_digest"])
+                signed_name = "blobs/sha256/" + value[7:]
+                signed = json.load(tar.extractfile(signed_name))
+                self.assertEqual(manifest[0]["Config"], "blobs/sha256/" + signed["config"]["digest"][7:])
+                index = json.load(tar.extractfile("index.json"))
+                self.assertEqual(json.load(tar.extractfile("oci-layout")), {"imageLayoutVersion": "1.0.0"})
+                self.assertEqual(len(index["manifests"]), 1)
+                descriptor = index["manifests"][0]
+                self.assertEqual(descriptor["digest"], value)
+                self.assertEqual(descriptor["annotations"]["io.containerd.image.name"], "docker.io/" + tag)
+                self.assertEqual(descriptor["annotations"]["org.opencontainers.image.ref.name"], tag)
                 self.assertEqual(set(tar.getnames()),
-                                 {"manifest.json", manifest[0]["Config"], *manifest[0]["Layers"]})
+                                 {"manifest.json", "index.json", "oci-layout", signed_name,
+                                  manifest[0]["Config"], *manifest[0]["Layers"]})
+                with tarfile.open(source) as original:
+                    self.assertEqual(tar.extractfile(signed_name).read(), original.extractfile(signed_name).read())
 
     def test_private_docker_archive_refuses_tampered_config(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -120,6 +133,14 @@ class StageRuntimeTests(unittest.TestCase):
             with self.assertRaises((runtime.oci.EvidenceError, runtime.StageError)):
                 runtime._docker_archive(tampered, dest, digest,
                                         "rcat-pdf-hub/api:stage-" + runtime.oci.SOURCE_SHA)
+
+    def test_containerd_store_is_required(self):
+        with patch.object(runtime, "_docker", return_value=json.dumps(
+                [["driver-type", "io.containerd.snapshotter.v1"]])):
+            runtime._require_containerd()
+        with patch.object(runtime, "_docker", return_value=json.dumps([["Backing Filesystem", "extfs"]])):
+            with self.assertRaisesRegex(runtime.StageError, "containerd"):
+                runtime._require_containerd()
 
     def test_fresh_target_refuses_existing_project(self):
         with patch.object(runtime, "_docker", return_value=runtime.PROJECT + "-api-1"):
@@ -200,7 +221,7 @@ class StageRuntimeTests(unittest.TestCase):
             with self.assertRaises(runtime.StageError):
                 runtime.verify_recovery_preconditions(plan, **{**args, **changes})
 
-    def test_real_synthetic_signature_and_config_digest_admission(self):
+    def test_real_synthetic_signature_and_manifest_digest_admission(self):
         # A disposable test key and synthetic image bytes only; never real private inputs.
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
             root = Path(tmp)
@@ -216,9 +237,7 @@ class StageRuntimeTests(unittest.TestCase):
                 fixture(archive, nested=True)
                 info = runtime.oci.inspect_archive(archive)
                 (root / f"{component}.metadata.json").write_text(json.dumps(info), encoding="utf-8")
-                with tarfile.open(archive, "r:") as tar:
-                    m = json.load(tar.extractfile("blobs/sha256/" + info["image_manifest_digest"].split(":")[1]))
-                    expected[component] = m["config"]["digest"]
+                expected[component] = info["image_manifest_digest"]
             receipt = runtime.oci.create_receipt(root, runtime.oci.SOURCE_SHA, pub)
             sig = root / "candidate.sig"
             subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(receipt)],
