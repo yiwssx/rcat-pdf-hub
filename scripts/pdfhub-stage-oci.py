@@ -17,6 +17,11 @@ import tarfile
 SOURCE_SHA = "645de50a9205f5b54455ea78d8fef26e97640e9c"
 SOURCE_REPO = "https://github.com/yiwssx/rcat-pdf-hub"
 SOURCE_SIGNING_RUN = 43819808546
+WEB_REPLACEMENT_SOURCE = "92fc7f968cad14b7a664caa3c53e698c34114269"
+WEB_REPLACEMENT_RUN = 47527637664
+WEB_BASELINE_IMAGE = "sha256:fcf3e088ad634e5bc269a6f6588eb9733b0ec89edcca5b4fb56d03704aff8f28"
+WEB_BASELINE_RECEIPT = "e3ae12dd837912121f49bed8f075e9dfbb53f1439079a8101d468b201c620503"
+WEB_SIGNER_KEY_SHA = "8e8ec5bcd4158413f33df62051ffc368cc509235986faaa1ef1def299a1d7cb5"
 FONT_FINGERPRINT = "f6e97d9ff6bba7446cb2d50530b034afedbd23e78c2d47c9cfcef50db8c2e015"
 COMPONENTS = ("api", "web", "gotenberg")
 DIGEST_RE = re.compile(r"^sha256:([0-9a-f]{64})$")
@@ -77,8 +82,13 @@ def object_json(tf: tarfile.TarFile, descriptor: dict) -> dict:
 
 
 def inspect_archive(archive: Path, source_sha: str = SOURCE_SHA) -> dict:
-    require(archive.is_file() and not archive.is_symlink(), "OCI archive must be a regular local file")
     require(source_sha == SOURCE_SHA, "Unapproved source SHA")
+    return _inspect_approved_archive(archive, source_sha)
+
+
+def _inspect_approved_archive(archive: Path, source_sha: str) -> dict:
+    require(source_sha in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE), "Unapproved source SHA")
+    require(archive.is_file() and not archive.is_symlink(), "OCI archive must be a regular local file")
     with tarfile.open(archive, mode="r:") as tf:
         try:
             index_file = tf.extractfile("index.json")
@@ -241,8 +251,61 @@ def verify_candidate(directory: Path, pubkey: Path) -> dict:
     return receipt
 
 
+def web_replacement_receipt(directory: Path, public_key: Path) -> dict:
+    """A distinct exact Web-only candidate; never changes the original 3-image receipt."""
+    require(public_key.is_file() and not public_key.is_symlink()
+            and sha256_path(public_key) == WEB_SIGNER_KEY_SHA, "Untrusted existing Web signer")
+    observed = _inspect_approved_archive(directory / "web.oci.tar", WEB_REPLACEMENT_SOURCE)
+    require(observed["image_manifest_digest"] != WEB_BASELINE_IMAGE, "Web baseline cannot be replayed")
+    return {
+        "schema_version": 1,
+        "kind": "rcat.pdfhub.private-staging-web-replacement",
+        "source_repository": SOURCE_REPO,
+        "reviewed_source_sha": WEB_REPLACEMENT_SOURCE,
+        "signed_source_inputs_run_id": WEB_REPLACEMENT_RUN,
+        "baseline_receipt_sha256": WEB_BASELINE_RECEIPT,
+        "baseline_web_image_id": WEB_BASELINE_IMAGE,
+        "operator_public_key_sha256": WEB_SIGNER_KEY_SHA,
+        "component": "web",
+        "image": observed,
+        "staging_only": True,
+        "production_unchanged": True,
+    }
+
+
+def write_web_replacement(directory: Path, public_key: Path) -> Path:
+    value = web_replacement_receipt(directory, public_key)
+    path = directory / "web-replacement.json"
+    with path.open("x", encoding="utf-8") as stream:
+        path.chmod(0o600)
+        stream.write(json.dumps(value, sort_keys=True, indent=2) + "\n")
+    return path
+
+
+def verify_web_replacement(directory: Path, public_key: Path) -> dict:
+    receipt = directory / "web-replacement.json"
+    signature = directory / "web-replacement.sig"
+    require(all(p.is_file() and not p.is_symlink() for p in (receipt, signature, public_key)),
+            "Missing regular Web candidate evidence")
+    require(sha256_path(public_key) == WEB_SIGNER_KEY_SHA, "Untrusted existing Web signer")
+    require(0 < receipt.stat().st_size <= 16384 and 0 < signature.stat().st_size <= 16384,
+            "Invalid Web receipt size")
+    raw = receipt.read_bytes()
+    verified = subprocess.run(
+        ["openssl", "dgst", "-sha256", "-verify", str(public_key), "-signature", str(signature)],
+        input=raw, capture_output=True, check=False, timeout=30)
+    require(verified.returncode == 0 and b"Verified OK" in verified.stdout, "Web operator signature verification FAIL")
+    value = json.loads(raw)
+    require(value == web_replacement_receipt(directory, public_key), "Web signed receipt or archive differs")
+    return value
+
+
 def main(argv: list[str]) -> None:
-    if len(argv) == 3 and argv[0] == "inspect":
+    if len(argv) == 3 and argv[0] == "web-receipt":
+        print(write_web_replacement(Path(argv[1]), Path(argv[2])))
+    elif len(argv) == 3 and argv[0] == "web-verify":
+        print(json.dumps(verify_web_replacement(Path(argv[1]), Path(argv[2])), sort_keys=True))
+    elif len(argv) == 3 and argv[0] == "inspect":
         print(json.dumps(inspect_archive(Path(argv[1]), argv[2]), sort_keys=True))
     elif len(argv) == 4 and argv[0] == "receipt":
         print(create_receipt(Path(argv[1]), argv[2], Path(argv[3])))

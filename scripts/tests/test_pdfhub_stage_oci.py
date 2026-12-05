@@ -31,7 +31,8 @@ def descriptor(blob: bytes) -> dict:
 def fixture(path: Path, *, with_attest: bool = True, bad_subject: bool = False,
             wrong_label: bool = False, broken_layer: bool = False,
             predicate_type: str = stage.SLSA_TYPE, nested: bool = False,
-            corrupt_index: bool = False, extra_image: bool = False) -> None:
+            corrupt_index: bool = False, extra_image: bool = False,
+            source_sha: str = stage.SOURCE_SHA) -> None:
     blobs = {}
 
     def put(blob: bytes, media_type: str) -> dict:
@@ -41,7 +42,7 @@ def fixture(path: Path, *, with_attest: bool = True, bad_subject: bool = False,
         return d
 
     config = put(as_json({"config": {"Labels": {
-        "org.opencontainers.image.revision": "bad" if wrong_label else stage.SOURCE_SHA,
+        "org.opencontainers.image.revision": "bad" if wrong_label else source_sha,
         "org.opencontainers.image.source": stage.SOURCE_REPO,
     }}}), "application/vnd.oci.image.config.v1+json")
     layer = put(b"valid-image-layer-bytes", "application/vnd.oci.image.layer.v1.tar+gzip")
@@ -171,6 +172,52 @@ class StagingOciTests(unittest.TestCase):
             fixture(path)
             with self.assertRaisesRegex(stage.EvidenceError, "Unapproved source"):
                 stage.inspect_archive(path, "f" * 40)
+
+    def test_web_replacement_keeps_original_three_image_policy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "web.oci.tar"
+            fixture(path, source_sha=stage.WEB_REPLACEMENT_SOURCE)
+            with self.assertRaisesRegex(stage.EvidenceError, "Unapproved source"):
+                stage.inspect_archive(path, stage.WEB_REPLACEMENT_SOURCE)
+            with self.assertRaisesRegex(stage.EvidenceError, "revision label"):
+                stage.inspect_archive(path)
+            self.assertEqual(stage._inspect_approved_archive(path, stage.WEB_REPLACEMENT_SOURCE)
+                             ["image_source_sha"], stage.WEB_REPLACEMENT_SOURCE)
+
+    def test_web_replacement_exact_operator_signature_and_baseline_binding(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            priv, pub = root / "private.pem", root / "public.pem"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "RSA",
+                            "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(priv)],
+                           capture_output=True, check=True)
+            subprocess.run(["openssl", "pkey", "-in", str(priv), "-pubout", "-out", str(pub)],
+                           capture_output=True, check=True)
+            fixture(root / "web.oci.tar", source_sha=stage.WEB_REPLACEMENT_SOURCE)
+            with self.assertRaisesRegex(stage.EvidenceError, "Untrusted"):
+                stage.write_web_replacement(root, pub)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(pub)):
+                path = stage.write_web_replacement(root, pub)
+                sig = root / "web-replacement.sig"
+                def sign():
+                    subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(priv),
+                                    "-out", str(sig), str(path)], check=True, capture_output=True)
+                sign()
+                value = stage.verify_web_replacement(root, pub)
+                self.assertEqual(value["component"], "web")
+                self.assertEqual(value["baseline_receipt_sha256"], stage.WEB_BASELINE_RECEIPT)
+                self.assertEqual(value["signed_source_inputs_run_id"], stage.WEB_REPLACEMENT_RUN)
+                with self.assertRaises(FileExistsError):
+                    stage.write_web_replacement(root, pub)
+                value["baseline_web_image_id"] = "sha256:" + "0" * 64
+                path.write_text(json.dumps(value))
+                sign()
+                with self.assertRaisesRegex(stage.EvidenceError, "differs"):
+                    stage.verify_web_replacement(root, pub)
+                path.write_text("{}")
+                with self.assertRaisesRegex(stage.EvidenceError, "signature"):
+                    stage.verify_web_replacement(root, pub)
 
     def test_operator_detached_signature_and_tamper(self):
         with tempfile.TemporaryDirectory() as folder:
