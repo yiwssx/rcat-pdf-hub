@@ -82,6 +82,21 @@ class StageRuntimeTests(unittest.TestCase):
             self.assertEqual(model["services"]["caddy"]["ports"][0]["host_ip"], "127.0.0.1")
             self.assertEqual(str(model["services"]["caddy"]["ports"][0]["published"]), str(runtime.PORT))
 
+    def test_private_docker_archive_has_only_signed_runnable_blobs_and_fixed_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.oci.tar"
+            dest = Path(tmp) / "image.tar"
+            fixture(source, nested=True)
+            observed = runtime.oci.inspect_archive(source)
+            tag = "rcat-pdf-hub/api:stage-" + runtime.oci.SOURCE_SHA
+            value = runtime._docker_archive(source, dest, observed["image_manifest_digest"], tag)
+            with tarfile.open(dest) as tar:
+                manifest = json.load(tar.extractfile("manifest.json"))
+                self.assertEqual(manifest[0]["RepoTags"], [tag])
+                self.assertEqual(manifest[0]["Config"], "blobs/sha256/" + value[7:])
+                self.assertEqual(set(tar.getnames()),
+                                 {"manifest.json", manifest[0]["Config"], *manifest[0]["Layers"]})
+
     def test_fresh_target_refuses_existing_project(self):
         with patch.object(runtime, "_docker", return_value=runtime.PROJECT + "-api-1"):
             with self.assertRaisesRegex(runtime.StageError, "already exist"):

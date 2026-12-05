@@ -13,6 +13,7 @@ import socket
 import subprocess
 import contextlib
 import http.client
+import io
 import importlib.util
 import json
 from pathlib import Path
@@ -20,6 +21,7 @@ import re
 import sys
 import stat
 import tarfile
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "rcat-pdfhub-stage"
@@ -365,6 +367,92 @@ def _observe_deployed(plan):
     verify_health(read_health("/healthz"), read_health("/readyz"))
 
 
+def _docker_archive(source, destination, manifest_digest, tag):
+    """Export only signed runnable config/layers; no untrusted OCI tag aliases."""
+    with tarfile.open(source, "r:") as archive, tarfile.open(destination, "w", format=tarfile.USTAR_FORMAT) as out:
+        name = "blobs/sha256/" + manifest_digest.removeprefix("sha256:")
+        item = archive.getmember(name)
+        manifest = oci.object_json(archive, {"digest": manifest_digest, "size": item.size})
+        config = manifest["config"]
+        layers = manifest["layers"]
+        need(isinstance(layers, list) and 0 < len(layers) <= 256, "Invalid runnable layer set")
+        descriptors = [config, *layers]
+        names = []
+        for descriptor in descriptors:
+            digest = descriptor["digest"]
+            need(OCI_ID.fullmatch(digest) is not None, "Invalid runnable blob")
+            blob_name = "blobs/sha256/" + digest.removeprefix("sha256:")
+            need(blob_name not in names, "Duplicate runnable blob")
+            oci.object_blob(archive, descriptor, collect=False)
+            member = archive.getmember(blob_name)
+            entry = tarfile.TarInfo(blob_name)
+            entry.size = member.size
+            entry.mode = 0o600
+            with archive.extractfile(member) as stream:
+                out.addfile(entry, stream)
+            names.append(blob_name)
+        raw = json.dumps([{"Config": names[0], "RepoTags": [tag],
+                           "Layers": names[1:]}], separators=(",", ":")).encode("ascii")
+        entry = tarfile.TarInfo("manifest.json")
+        entry.size = len(raw)
+        entry.mode = 0o600
+        out.addfile(entry, io.BytesIO(raw))
+    return config["digest"]
+
+
+def _import_stage_images(directory, receipt_sha256):
+    """Explicit root-only import of the existing exact private signed candidate."""
+    _protected(STAGE_ROOT, directory=True)
+    _protected(STAGE_KEY)
+    need(oci.sha256_path(STAGE_KEY) == STAGE_KEY_SHA256, "Existing enrolled signer differs")
+    _protected(directory, directory=True)
+    need(Path("/var/lib/rcat-pdfhub-stage-intake") in directory.parents,
+         "Require existing private Stage custody")
+    for name in ("candidate.json", "candidate.sig", *(f"{n}.oci.tar" for n in oci.COMPONENTS)):
+        _protected(directory / name)
+    need(OCI_ID.fullmatch("sha256:" + receipt_sha256) is not None
+         and oci.sha256_path(directory / "candidate.json") == receipt_sha256,
+         "Approved signed candidate differs")
+    with contextlib.redirect_stdout(sys.stderr):
+        receipt = oci.verify_candidate(directory, STAGE_KEY)
+    need(receipt.get("staging_only") is True and receipt.get("production_unchanged") is True,
+         "Private Stage signature scope differs")
+    sock = Path("/var/run/docker.sock").stat()
+    need(stat.S_ISSOCK(sock.st_mode) and sock.st_uid == 0, "Local Docker socket required")
+    # Do not overwrite any existing tag. Verify actual Engine image ID after
+    # native load; do not infer an ID from an OCI manifest or tag.
+    ids = {}
+    fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _fresh_target()
+        for name in oci.COMPONENTS:
+            component = receipt["components"][name]
+            source = directory / f"{name}.oci.tar"
+            tag = f"rcat-pdf-hub/{name}:stage-{receipt['reviewed_source_sha']}"
+            need(tag not in _docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines(),
+                 "Stage tag already exists; preserve prior import")
+            need(oci.sha256_path(source) == component["archive_sha256"], "Signed archive changed")
+            with tempfile.TemporaryDirectory(prefix="pdfhub-load-", dir=STAGE_ROOT) as temp:
+                dest = Path(temp) / "image.tar"
+                expected = _docker_archive(source, dest, component["image_manifest_digest"], tag)
+                need(oci.sha256_path(source) == component["archive_sha256"], "Signed archive changed")
+                _docker("image", "load", "--input", str(dest), timeout=300)
+            rows = json.loads(_docker("image", "inspect", tag))
+            need(len(rows) == 1 and rows[0].get("Id") == expected
+                 and rows[0].get("Os") == "linux" and rows[0].get("Architecture") == "amd64",
+                 "Engine image ID differs from signed config; preserve loaded tag for reconciliation")
+            labels = rows[0].get("Config", {}).get("Labels", {})
+            need(labels.get("org.opencontainers.image.revision") == receipt["reviewed_source_sha"]
+                 and labels.get("org.opencontainers.image.source") == oci.SOURCE_REPO,
+                 "Loaded Stage source identity differs")
+            ids[name] = expected
+        return {"status": "loaded", "image_ids": ids, "receipt_sha256": receipt_sha256,
+                "production_execution_enabled": False}
+    finally:
+        os.close(fd)
+
+
 def deploy_initial(directory, receipt_sha256, machine_id, vendor_ids):
     """Explicit local operator action, never default or automatic approval.
 
@@ -427,6 +515,10 @@ def main() -> None:
     for vendor in VENDOR_NAMES:
         plan.add_argument("--" + vendor + "-image-id", required=True)
     sub.add_parser("health", help="Read-only check proposed Stage loopback endpoint, not deployment identity")
+    load = sub.add_parser("import-private", help="Import exact signed private Stage candidate only")
+    load.add_argument("candidate", type=Path)
+    load.add_argument("--receipt-sha256", required=True)
+    load.add_argument("--machine-id", required=True)
     deploy = sub.add_parser("deploy-initial", help="Explicit local initial Stage deployment; no imports or upgrade")
     deploy.add_argument("candidate", type=Path)
     deploy.add_argument("--receipt-sha256", required=True)
@@ -439,6 +531,14 @@ def main() -> None:
                               {vendor: getattr(args, vendor + "_image_id") for vendor in VENDOR_NAMES})
         print(json.dumps(result, indent=2))
         print("PDFHUB_STAGE_PLAN=PREPARATION_ONLY; HOST_ADMISSION=BLOCKED; DEPLOY=NOT_EXECUTED", file=sys.stderr)
+    elif args.mode == "import-private":
+        os.umask(0o077)
+        need(os.geteuid() == 0 and sys.flags.isolated and sys.dont_write_bytecode,
+             "Explicit isolated local root action required")
+        need(re.fullmatch(r"[a-f0-9]{32}", args.machine_id) is not None
+             and Path("/etc/machine-id").read_text("ascii").strip() == args.machine_id,
+             "Wrong explicitly approved Stage host")
+        print(json.dumps(_import_stage_images(args.candidate, args.receipt_sha256), sort_keys=True))
     elif args.mode == "deploy-initial":
         os.umask(0o077)
         print(json.dumps(deploy_initial(args.candidate, args.receipt_sha256, args.machine_id,
