@@ -620,7 +620,10 @@ def _wait_web():
             if response.status == 200 and "text/html" in (response.getheader("Content-Type") or ""):
                 return
         except (OSError, http.client.HTTPException):
-            pass
+            # A starting Web container can briefly refuse the loopback request.
+            # Retry only this read-only probe; the final attempt fails closed.
+            if attempt == 29:
+                raise StageError("Web root connection did not become ready") from None
         finally:
             conn.close()
         if attempt < 29:
