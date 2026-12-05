@@ -181,6 +181,14 @@ class StageRuntimeTests(unittest.TestCase):
         self.assertEqual(runtime.WEB_REPAIR_IPAM["networks"]["stage_data"]["ipam"]["config"],
                          [{"subnet": "172.16.0.0/27"}])
 
+    def test_web_readiness_retries_only_read_only_probe_and_fails_closed(self):
+        with patch.object(runtime.http.client, "HTTPConnection") as conn, patch.object(runtime.time, "sleep"):
+            conn.return_value.request.side_effect = OSError("not ready")
+            with self.assertRaisesRegex(runtime.StageError, "Web root connection"):
+                runtime._wait_web()
+            self.assertEqual(conn.call_count, 30)
+            self.assertEqual(conn.return_value.close.call_count, 30)
+
     def test_web_candidate_build_script_syntax_and_scoped_inputs(self):
         script = ROOT / "scripts/pdfhub-stage-web-candidate.sh"
         subprocess.run(["bash", "-n", str(script)], check=True, capture_output=True)
