@@ -142,6 +142,56 @@ class StageRuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(runtime.StageError, "containerd"):
                 runtime._require_containerd()
 
+    def test_web_only_inventory_refuses_running_baseline_and_foreign_mount(self):
+        plan = runtime.compose_plan(runtime.WEB_REPAIR_APPS, runtime.WEB_REPAIR_VENDORS)
+        rows = []
+        for index, (name, svc) in enumerate(plan["services"].items(), 1):
+            rows.append({
+                "Id": f"{index:064x}", "Name": "/" + runtime.PROJECT + "-" + name + "-1",
+                "Image": svc["image"],
+                "Config": {"User": "nextjs" if name == "web" else "", "Labels": {
+                    "com.docker.compose.project": runtime.PROJECT,
+                    "com.docker.compose.service": name}},
+                "HostConfig": {"Privileged": False, "NetworkMode": "bridge",
+                               "ReadonlyRootfs": name == "web", "CapDrop": ["ALL"] if name == "web" else []},
+                "Mounts": [{"Type": "tmpfs", "Destination": "/tmp"}] if name == "web" else [],
+                "State": {"Status": "exited" if name == "web" else "running",
+                          "ExitCode": 1 if name == "web" else 0,
+                          "Running": name != "web", "Health": {"Status": "healthy"}}})
+        ids = "\n".join(row["Id"] for row in rows)
+        web = next(row for row in rows if row["Config"]["Labels"]["com.docker.compose.service"] == "web")
+        def inventory():
+            with patch.object(runtime, "_docker", side_effect=[ids, json.dumps(rows)]):
+                return runtime._web_repair_inventory(plan, failed_web=True)
+        self.assertEqual(set(inventory()), set(plan["services"]))
+        web["Mounts"] = [{"Type": "bind", "Destination": "/app"}]
+        with self.assertRaisesRegex(runtime.StageError, "persistence"):
+            inventory()
+        web["Mounts"] = []
+        web["State"]["Status"] = "running"
+        with self.assertRaisesRegex(runtime.StageError, "failed Web baseline"):
+            inventory()
+
+    def test_web_repair_changes_only_web_image_in_canonical_plan(self):
+        before = runtime.compose_plan(runtime.WEB_REPAIR_APPS, runtime.WEB_REPAIR_VENDORS)
+        image = "sha256:" + "a" * 64
+        after = runtime.compose_plan({**runtime.WEB_REPAIR_APPS, "web": image}, runtime.WEB_REPAIR_VENDORS)
+        before["services"]["web"]["image"] = image
+        self.assertEqual(before, after)
+        self.assertEqual(runtime.WEB_REPAIR_IPAM["networks"]["stage_data"]["ipam"]["config"],
+                         [{"subnet": "172.16.0.0/27"}])
+
+    def test_web_candidate_build_script_syntax_and_scoped_inputs(self):
+        script = ROOT / "scripts/pdfhub-stage-web-candidate.sh"
+        subprocess.run(["bash", "-n", str(script)], check=True, capture_output=True)
+        value = script.read_text()
+        for required in ("--source-digest", "--signer-workflow", "web-receipt", "web-verify",
+                         "docker --context", "type=oci,dest=", "apps/web", "5368709120"):
+            self.assertIn(required, value)
+        self.assertNotIn("--load", value)
+        self.assertNotIn("--push", value)
+        self.assertNotIn("ops/gotenberg/fonts", value)
+
     def test_fresh_target_refuses_existing_project(self):
         with patch.object(runtime, "_docker", return_value=runtime.PROJECT + "-api-1"):
             with self.assertRaisesRegex(runtime.StageError, "already exist"):
