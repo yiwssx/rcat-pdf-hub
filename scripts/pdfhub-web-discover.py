@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only discovery of one eligible PDF Hub source publication.
 
-No Docker, signing key, scheduler, authorization or download. The caller
+No Docker, signing key, scheduler, authorization or artifact download. The caller
 supplies an independently approved bridge/window and trusted reviewed checkout.
 The existing owner GH CLI is used; no new token or permission is requested.
 """
@@ -58,7 +58,7 @@ def rows(obj, key):
     return v
 
 
-def discover(api, git, base, issued, expires, clock):
+def discover(api, git, base, issued, expires, clock, *, ensure_source=None):
     start, end = guard.utc(issued), guard.utc(expires)
     need(exact(SHA, base) and base != BASELINE and start <= clock() < end <= start + timedelta(days=30))
     need(owner(api("user")))
@@ -74,6 +74,12 @@ def discover(api, git, base, issued, expires, clock):
     if source == base:
         return None
     # One direct reviewed-main child; no inferred bridge or source.
+    if ensure_source is not None:
+        row=api(prefix+"/git/commits/"+source)
+        need(row.get("sha")==source and type(row.get("parents")) is list
+             and [p.get("sha") for p in row["parents"]]==[base])
+        ensure_source(source)
+        need(head()==source and clock()<end)
     need(git("rev-list", "--parents", "-n", "1", source).split() == [source.encode(), base.encode()])
     git("merge-base", "--is-ancestor", BASELINE, base)
     path = guard.PATH
@@ -183,7 +189,29 @@ def main():
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20).stdout
         need(len(raw) <= 65536)
         return raw
-    result = discover(api,git,*sys.argv[1:],lambda: datetime.now(timezone.utc))
+    def ensure_source(source):
+        # Existing non-root reviewed checkout only. Receive the exact public
+        # object without changing HEAD, branch refs, index, files or credentials.
+        need(os.geteuid()!=0 and exact(SHA,source))
+        try:
+            git("cat-file","-e",source+"^{commit}")
+            return
+        except subprocess.CalledProcessError:
+            pass
+        env={"PATH":"/usr/bin:/bin","LANG":"C","HOME":"/nonexistent",
+             "GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":"/dev/null",
+             "GIT_TERMINAL_PROMPT":"0","GIT_NO_REPLACE_OBJECTS":"1"}
+        subprocess.run(["/usr/bin/git","--no-replace-objects",
+            "-c","core.hooksPath=/dev/null","-c","credential.helper=",
+            "-c","protocol.allow=never","-c","protocol.https.allow=always",
+            "-c","http.followRedirects=false","fetch","--no-tags",
+            "--no-recurse-submodules","--no-write-fetch-head","--no-auto-maintenance",
+            "--no-prune","--refmap=","https://github.com/yiwssx/rcat-pdf-hub.git",source],
+            cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,check=True,timeout=120)
+        git("cat-file","-e",source+"^{commit}")
+    result = discover(api,git,*sys.argv[1:],lambda: datetime.now(timezone.utc),
+                      ensure_source=ensure_source)
     print(json.dumps(result, sort_keys=True))
 
 
