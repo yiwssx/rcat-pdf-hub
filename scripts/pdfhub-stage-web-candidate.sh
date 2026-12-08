@@ -12,12 +12,20 @@ KEY_SHA=8e8ec5bcd4158413f33df62051ffc368cc509235986faaa1ef1def299a1d7cb5
 die() { printf 'PDFHUB_WEB_BUILD_BLOCKED=%s\n' "$*" >&2; exit 1; }
 [[ "${PDFHUB_STAGE_APPROVAL:-}" == APPROVED_PRIVATE_STAGE_BUILD_ONLY ]] || die "Explicit Web-only build acknowledgement required"
 mode=repair
+publication_event=workflow_dispatch
+baseline_source=92fc7f968cad14b7a664caa3c53e698c34114269
 if [[ $# != 0 ]]; then
-    [[ $# == 5 && "$1" == --update ]] || die "Use --update SOURCE RUN ARTIFACT WRAPPER_SHA256"
+    [[ $# == 5 && ( "$1" == --update || "$1" == --next-update ) ]] || die "Use --update or --next-update SOURCE RUN ARTIFACT WRAPPER_SHA256"
     mode=update
+    if [[ "$1" == --next-update ]]; then
+        [[ "${PDFHUB_STAGE_NEXT_APPROVAL:-}" == APPROVED_NEXT_PRIVATE_STAGE_BUILD_ONLY ]] || die "Separate next pilot build acknowledgement required"
+        mode=next
+        publication_event=push
+        baseline_source=62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56
+    fi
     SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
     [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ && "$WRAPPER" =~ ^[a-f0-9]{64}$ ]] || die "Exact approved source/run/artifact required"
-    [[ "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
+    [[ "$SOURCE" != "$baseline_source" && "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
 fi
 [[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
 [[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
@@ -43,18 +51,19 @@ limits="$(docker --context "$context" container inspect "buildx_buildkit_${build
 [[ "$limits" == '5368709120 5368709120 100000 300000' ]] || die "Existing 5 GiB/3 CPU builder limits not verified"
 work="$(mktemp -d "$out/.web-source-XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-if [[ "$mode" == update ]]; then
+if [[ "$mode" != repair ]]; then
     gh api "repos/$REPO/actions/runs/$RUN" > "$work/run.json"
     gh api "repos/$REPO/actions/artifacts/$ARTIFACT" > "$work/artifact.json"
-    python3 - "$work" "$SOURCE" "$RUN" "$ARTIFACT" "$WRAPPER" <<'PIN_CHECK'
+    python3 - "$work" "$SOURCE" "$RUN" "$ARTIFACT" "$WRAPPER" "$publication_event" <<'PIN_CHECK'
 import json, sys
 from pathlib import Path
 root, source, run, artifact, wrapper = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+event = sys.argv[6]
 r = json.loads((root / "run.json").read_text())
 a = json.loads((root / "artifact.json").read_text())
 w = a.get("workflow_run") or {}
 if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branch") == "main"
-        and r.get("event") == "workflow_dispatch" and r.get("status") == "completed" and r.get("conclusion") == "success"
+        and r.get("event") == event and (event != "push" or r.get("run_attempt") == 1) and r.get("status") == "completed" and r.get("conclusion") == "success"
         and r.get("path") == ".github/workflows/manual-signed-source-inputs.yml"
         and (r.get("actor") or {}).get("id") == 48784420
         and (r.get("triggering_actor") or {}).get("id") == 48784420
@@ -64,13 +73,14 @@ if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branc
         and w.get("id") == run and w.get("head_sha") == source and w.get("head_branch") == "main"):
     raise SystemExit("Exact authorized signed source run/artifact mismatch")
 PIN_CHECK
-    git merge-base --is-ancestor 92fc7f968cad14b7a664caa3c53e698c34114269 "$SOURCE" || die "Not a descendant of accepted Web source"
-    git diff --no-renames --name-only -z 92fc7f968cad14b7a664caa3c53e698c34114269 "$SOURCE" > "$work/delta"
+    git merge-base --is-ancestor "$baseline_source" "$SOURCE" || die "Not a descendant of accepted Web source"
+    git diff --no-renames --name-only -z "$baseline_source" "$SOURCE" > "$work/delta"
     web_delta=0
     while IFS= read -r -d '' name; do
         case "$name" in
             apps/web/*) web_delta=1 ;;
             scripts/*) ;; # reviewed deployment/test tooling, not another runtime context
+            .github/workflows/manual-signed-source-inputs.yml|.github/workflows/lean-ci.yml) [[ "$mode" == next ]] || die "Unsupported publisher delta" ;;
             *) die "Mixed or unsupported source delta" ;;
         esac
     done < "$work/delta"
@@ -136,14 +146,18 @@ docker --context "$context" buildx build --builder "$builder" --platform linux/a
     --label 'org.opencontainers.image.source=https://github.com/yiwssx/rcat-pdf-hub' \
     --output "type=oci,dest=$archive,name=rcat-pdf-hub/web:stage-$SOURCE" "$work/context/apps/web"
 chmod 600 "$archive"
-if [[ "$mode" == update ]]; then
+if [[ "$mode" == next ]]; then
+    python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
+elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
 else
     python3 scripts/pdfhub-stage-oci.py web-receipt "$candidate" "$pub" >/dev/null
 fi
 openssl dgst -sha256 -sign "$priv" -out "$candidate/web-replacement.sig" "$candidate/web-replacement.json"
 chmod 600 "$candidate/web-replacement.sig"
-if [[ "$mode" == update ]]; then
+if [[ "$mode" == next ]]; then
+    python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate" "$pub" "$SOURCE" "$RUN"
+elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-verify "$candidate" "$pub" "$SOURCE" "$RUN"
 else
     python3 scripts/pdfhub-stage-oci.py web-verify "$candidate" "$pub"
