@@ -37,11 +37,17 @@ class PublisherTests(unittest.TestCase):
         if args[0] == "ls-tree":
             return self.mode+b" blob "+b"3"*40+b"\t"+guard.PATH+b"\n"
         if args[0] == "show":
-            return args[1].encode()
+            return (b"  --radius-lg: 22px;\n" if args[1].startswith(BASE) else b"  --radius-lg: 20px;\n")
         raise AssertionError(args)
 
     def check(self):
         guard.validate(self.env, self.event, self.git, NOW)
+
+    def test_refuses_other_css_and_out_of_range_token(self):
+        old = b'  --radius-lg: 22px;\n'
+        for new in (old, b'  --radius-lg: 99px;\n', b'  --radius-lg: 20px;\ncolor:red;\n'):
+            with self.assertRaises(ValueError):
+                guard.validate_delta(old, new)
 
     def test_exact_pilot(self):
         self.check()
