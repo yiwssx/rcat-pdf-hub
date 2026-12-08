@@ -8,6 +8,8 @@ The existing owner GH CLI is used; no new token or permission is requested.
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -137,7 +139,39 @@ def discover(api, git, base, issued, expires, clock):
     return result
 
 
+def reserve_build(output, bridge, source, run, artifact, wrapper):
+    """Record the single next-pilot attempt before any private OCI build.
+
+    This is replay evidence, NOT approval. A partial attempt is retained;
+    neither a later source nor renewed environment variables allow a retry.
+    """
+    need(exact(SHA, bridge) and exact(SHA, source) and source not in (BASELINE,bridge)
+         and positive(run) and positive(artifact) and exact(DIGEST,wrapper))
+    root=Path(output)
+    need(root.is_absolute() and root.resolve(strict=True)==root)
+    fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        info=os.fstat(fd)
+        need(info.st_uid==os.getuid() and stat.S_IMODE(info.st_mode)==0o700)
+        record=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=BASELINE,
+                    bridge=bridge,source=source,run_id=run,artifact_id=artifact,
+                    wrapper_digest=wrapper,deployment_authorized=False)
+        raw=json.dumps(record,sort_keys=True,separators=(",",":")).encode("ascii")
+        name="web-next-build-"+BASELINE+".attempt.json"
+        with os.fdopen(os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,
+                              0o600,dir_fd=fd),"wb") as out:
+            out.write(raw);out.flush();os.fsync(out.fileno())
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def main():
+    if len(sys.argv)==8 and sys.argv[1]=="--reserve-next-build":
+        output,bridge,source,run,artifact,wrapper=sys.argv[2:]
+        reserve_build(output,bridge,source,int(run),int(artifact),wrapper)
+        print("PDFHUB_WEB_BUILD_ATTEMPT=RESERVED")
+        return
     need(len(sys.argv) == 4)
     def api(endpoint):
         raw = subprocess.run(["gh","api",endpoint], cwd=ROOT, check=True,
