@@ -14,25 +14,49 @@ die() { printf 'PDFHUB_WEB_BUILD_BLOCKED=%s\n' "$*" >&2; exit 1; }
 mode=repair
 publication_event=workflow_dispatch
 baseline_source=92fc7f968cad14b7a664caa3c53e698c34114269
+[[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
+[[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
+discover_next() {
+    python3 -B scripts/pdfhub-web-discover.py "${PDFHUB_STAGE_PILOT_BRIDGE:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}"
+}
 if [[ $# != 0 ]]; then
-    [[ $# == 5 && ( "$1" == --update || "$1" == --next-update ) ]] || die "Use --update or --next-update SOURCE RUN ARTIFACT WRAPPER_SHA256"
     mode=update
-    if [[ "$1" == --next-update ]]; then
+    if [[ "$1" == --next-update || "$1" == --discover-next ]]; then
         [[ "${PDFHUB_STAGE_NEXT_APPROVAL:-}" == APPROVED_NEXT_PRIVATE_STAGE_BUILD_ONLY ]] || die "Separate next pilot build acknowledgement required"
         mode=next
         publication_event=push
         baseline_source=62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56
     fi
-    SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
+    if [[ "$1" == --discover-next && $# == 1 ]]; then
+        metadata="$(discover_next)"
+        if [[ "$metadata" == null ]]; then
+            echo "PDFHUB_WEB_BUILD=WAITING_ELIGIBLE_PUBLICATION"
+            exit 0
+        fi
+        pins="$(python3 - "$metadata" <<'DISCOVERY_PINS'
+import json,re,sys
+v=json.loads(sys.argv[1])
+if not (type(v) is dict and v.get("execution_authorized") is False
+        and type(v.get("source")) is str and re.fullmatch("[0-9a-f]{40}",v["source"])
+        and type(v.get("run_id")) is int and v["run_id"]>0
+        and type(v.get("artifact_id")) is int and v["artifact_id"]>0
+        and type(v.get("wrapper_digest")) is str and re.fullmatch("sha256:[0-9a-f]{64}",v["wrapper_digest"])):
+    raise SystemExit("PDFHUB_WEB_DISCOVERY_PINS=REFUSED")
+print(v["source"],v["run_id"],v["artifact_id"],v["wrapper_digest"][7:])
+DISCOVERY_PINS
+)"
+        read -r SOURCE RUN ARTIFACT WRAPPER <<< "$pins"
+    else
+        [[ $# == 5 && ( "$1" == --update || "$1" == --next-update ) ]] || die "Use --update or --next-update SOURCE RUN ARTIFACT WRAPPER_SHA256, or --discover-next"
+        SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
+    fi
     [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ && "$WRAPPER" =~ ^[a-f0-9]{64}$ ]] || die "Exact approved source/run/artifact required"
     [[ "$SOURCE" != "$baseline_source" && "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
 fi
 check_next_publication() {
     [[ "$mode" == next ]] || return 0
-    # Independently supplied reviewed bridge/window remain required. The
-    # discovery result is evidence, never permission to start a build.
     local metadata
-    metadata="$(python3 -B scripts/pdfhub-web-discover.py "${PDFHUB_STAGE_PILOT_BRIDGE:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}")"
+    metadata="$(discover_next)"
     python3 - "$metadata" "$SOURCE" "$RUN" "$ARTIFACT" "$WRAPPER" <<'DISCOVERY_CHECK'
 import json,sys
 v=json.loads(sys.argv[1])
@@ -44,8 +68,6 @@ if not (type(v) is dict and v.get("source")==sys.argv[2]
 DISCOVERY_CHECK
 }
 check_next_publication
-[[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
-[[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
 context=pdfhub-stage
 builder=pdfhub-stage-builder
 out="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}"
