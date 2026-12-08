@@ -205,6 +205,52 @@ openssl dgst -sha256 -sign "$priv" -out "$candidate/web-replacement.sig" "$candi
 chmod 600 "$candidate/web-replacement.sig"
 if [[ "$mode" == next ]]; then
     python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate" "$pub" "$SOURCE" "$RUN"
+    # Bind the completed signed Web receipt to the independently enrolled
+    # bridge/window and the exact one-use build reservation. Publish the
+    # binding signature LAST; L3 never admits incomplete builder output.
+    check_next_publication
+    python3 -B - "$out" "$candidate" "$PDFHUB_STAGE_PILOT_BRIDGE" \
+      "$PDFHUB_STAGE_PILOT_ISSUED_AT" "$PDFHUB_STAGE_PILOT_EXPIRES_AT" \
+      "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" <<'ENROLLMENT_BINDING'
+import hashlib,json,os,sys
+from pathlib import Path
+out,candidate=map(Path,sys.argv[1:3])
+bridge,issued,expires,source,run,artifact,wrapper=sys.argv[3:]
+baseline="62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56"
+reservation=json.loads((out/("web-next-build-"+baseline+".attempt.json")).read_bytes())
+expected=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=baseline,bridge=bridge,
+              source=source,run_id=int(run),artifact_id=int(artifact),wrapper_digest=wrapper,
+              deployment_authorized=False)
+if reservation!=expected:
+    raise SystemExit("PDFHUB_WEB_BUILD_BINDING=REFUSED")
+receipt=candidate/"web-replacement.json"
+signature=candidate/"web-replacement.sig"
+binding=dict(kind="rcat.pdfhub.web.next-admission.v1",reservation=expected,
+             issued_at=issued,expires_at=expires,candidate=candidate.name,
+             receipt_sha256=hashlib.sha256(receipt.read_bytes()).hexdigest(),
+             signature_sha256=hashlib.sha256(signature.read_bytes()).hexdigest())
+with (candidate/"web-next-admission.json").open("xb") as f:
+    f.write(json.dumps(binding,sort_keys=True,separators=(",",":")).encode("ascii"))
+    f.flush();os.fsync(f.fileno())
+ENROLLMENT_BINDING
+    check_next_publication
+    openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
+    chmod 600 "$candidate/.web-next-admission.sig"
+    openssl dgst -sha256 -verify "$pub" -signature "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
+    python3 -B - "$candidate" <<'PUBLISH_BINDING'
+import os,sys
+from pathlib import Path
+root=Path(sys.argv[1])
+with (root/".web-next-admission.sig").open("rb") as f:
+    os.fsync(f.fileno())
+os.link(root/".web-next-admission.sig",root/"web-next-admission.sig",follow_symlinks=False)
+(root/".web-next-admission.sig").unlink()
+fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+try:
+    os.fsync(fd)
+finally:
+    os.close(fd)
+PUBLISH_BINDING
 elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-verify "$candidate" "$pub" "$SOURCE" "$RUN"
 else
