@@ -27,6 +27,23 @@ if [[ $# != 0 ]]; then
     [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ && "$WRAPPER" =~ ^[a-f0-9]{64}$ ]] || die "Exact approved source/run/artifact required"
     [[ "$SOURCE" != "$baseline_source" && "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
 fi
+check_next_publication() {
+    [[ "$mode" == next ]] || return 0
+    # Independently supplied reviewed bridge/window remain required. The
+    # discovery result is evidence, never permission to start a build.
+    local metadata
+    metadata="$(python3 -B scripts/pdfhub-web-discover.py "${PDFHUB_STAGE_PILOT_BRIDGE:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}")"
+    python3 - "$metadata" "$SOURCE" "$RUN" "$ARTIFACT" "$WRAPPER" <<'DISCOVERY_CHECK'
+import json,sys
+v=json.loads(sys.argv[1])
+if not (type(v) is dict and v.get("source")==sys.argv[2]
+        and v.get("run_id")==int(sys.argv[3]) and v.get("artifact_id")==int(sys.argv[4])
+        and v.get("wrapper_digest")=="sha256:"+sys.argv[5]
+        and v.get("execution_authorized") is False):
+    raise SystemExit("PDFHUB_WEB_DISCOVERY_BINDING=REFUSED")
+DISCOVERY_CHECK
+}
+check_next_publication
 [[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
 [[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
 context=pdfhub-stage
@@ -137,6 +154,9 @@ for filename, key in (("Dockerfile", "dockerfile_sha256"), ("package-lock.json",
         raise SystemExit("Signed build input differs")
 PY
 echo "PDFHUB_WEB_SOURCE_ATTESTATION=PASS"
+# Fail closed if main, required CI, publication or approved window changed
+# while the source archive was being retrieved/verified.
+check_next_publication
 candidate="$(mktemp -d "$out/pdfhub-stage-web-${SOURCE:0:12}-XXXXXX")"
 archive="$candidate/web.oci.tar"
 : > "$archive"
