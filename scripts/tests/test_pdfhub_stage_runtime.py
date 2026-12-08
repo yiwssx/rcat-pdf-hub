@@ -255,6 +255,25 @@ class StageRuntimeTests(unittest.TestCase):
             self.assertEqual(conn.call_count, 30)
             self.assertEqual(conn.return_value.close.call_count, 30)
 
+    def test_next_pilot_keeps_old_overrides_and_checks_prior_signed_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, update = root/"stage-web-replacement.json", root/"stage-web-update.json"
+            old.write_text(json.dumps({"services":{"web":{"image":runtime.oci.WEB_UPDATE_BASELINE_IMAGE}}}))
+            update.write_text(json.dumps({"services":{"web":{"image":runtime.oci.NEXT_WEB_BASE_IMAGE}}}))
+            def digest(path):
+                return runtime.oci.NEXT_WEB_BASE_RECEIPT if runtime.oci.NEXT_WEB_BASE_RECEIPT in str(path) else runtime.oci.WEB_UPDATE_BASELINE_RECEIPT
+            with patch.object(runtime,"STAGE_ROOT",root), patch.object(runtime,"_protected"), \
+                 patch.object(runtime.oci,"sha256_path",side_effect=digest), \
+                 patch.object(runtime.oci,"verify_web_update",return_value={"image":{"image_manifest_digest":runtime.oci.NEXT_WEB_BASE_IMAGE}}) as verify:
+                self.assertEqual(runtime._web_update_chain(False), ((old,),update))
+                self.assertEqual(runtime._web_update_chain(True),
+                                 ((old,update),root/"stage-web-next-update.json"))
+                verify.assert_called_once()
+                update.write_text("{}")
+                with self.assertRaises(runtime.StageError):
+                    runtime._web_update_chain(True)
+
     def test_web_candidate_build_script_syntax_and_scoped_inputs(self):
         script = ROOT / "scripts/pdfhub-stage-web-candidate.sh"
         subprocess.run(["bash", "-n", str(script)], check=True, capture_output=True)
