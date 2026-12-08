@@ -78,3 +78,34 @@ class DiscoveryTests(unittest.TestCase):
         self.runs[m.PUBLISHER]["run_attempt"]=1
         self.artifact["workflow_run"]["head_sha"]=BASE
         with self.assertRaises(ValueError): self.check()
+
+
+    def test_private_build_attempt_is_single_use_across_sources_and_windows(self):
+        import tempfile
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            m.reserve_build(root,BASE,SOURCE,1,4,self.artifact["digest"])
+            marker=root/("web-next-build-"+m.BASELINE+".attempt.json")
+            raw=marker.read_bytes()
+            value=json.loads(raw)
+            self.assertEqual(value["source"],SOURCE)
+            self.assertEqual(value["wrapper_digest"],self.artifact["digest"])
+            self.assertFalse(value["deployment_authorized"])
+            self.assertEqual(marker.stat().st_mode & 0o777,0o600)
+            for source in (SOURCE,"5"*40):
+                with self.assertRaises(FileExistsError):
+                    m.reserve_build(root,BASE,source,2,5,self.artifact["digest"])
+            self.assertEqual(marker.read_bytes(),raw)
+
+    def test_build_reservation_refuses_unsafe_directory_or_replayed_baseline(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            root.chmod(0o755)
+            with self.assertRaises(ValueError):
+                m.reserve_build(root,BASE,SOURCE,1,4,self.artifact["digest"])
+            root.chmod(0o700)
+            with self.assertRaises(ValueError):
+                m.reserve_build(root,BASE,m.BASELINE,1,4,self.artifact["digest"])
+            self.assertEqual(list(root.iterdir()),[])
