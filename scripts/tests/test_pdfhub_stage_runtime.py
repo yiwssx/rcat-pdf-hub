@@ -281,8 +281,8 @@ class StageRuntimeTests(unittest.TestCase):
         for required in ("--source-digest", "--signer-workflow", "web-receipt", "web-verify",
                          "docker --context", "type=oci,dest=", "apps/web", "5368709120"):
             self.assertIn(required, value)
-        self.assertEqual(value.splitlines().count("check_next_publication"), 3)
-        checks = [i for i,line in enumerate(value.splitlines()) if line=="check_next_publication"]
+        self.assertEqual(sum(line.strip()=="check_next_publication" for line in value.splitlines()), 5)
+        checks = [i for i,line in enumerate(value.splitlines()) if line.strip()=="check_next_publication"]
         lines=value.splitlines()
         reserve=next(i for i,line in enumerate(lines) if "--reserve-next-build" in line)
         build=next(i for i,line in enumerate(lines) if 'buildx build --builder' in line)
@@ -292,6 +292,12 @@ class StageRuntimeTests(unittest.TestCase):
         self.assertLess(reserve,build)
         self.assertLess(build,checks[2])
         self.assertLess(checks[2],sign)
+        binding=next(i for i,line in enumerate(lines) if '"web-next-admission.json").open("xb")' in line)
+        binding_sign=next(i for i,line in enumerate(lines) if 'openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig"' in line)
+        self.assertLess(sign,checks[3])
+        self.assertLess(checks[3],binding)
+        self.assertLess(binding,checks[4])
+        self.assertLess(checks[4],binding_sign)
         self.assertIn("pdfhub-web-discover.py", value)
         self.assertIn("PDFHUB_STAGE_PILOT_BRIDGE", value)
         self.assertIn("--discover-next", value)
