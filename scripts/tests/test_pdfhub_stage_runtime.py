@@ -284,6 +284,8 @@ class StageRuntimeTests(unittest.TestCase):
         self.assertEqual(value.count("\\ncheck_next_publication\\n"), 2)
         self.assertIn("pdfhub-web-discover.py", value)
         self.assertIn("PDFHUB_STAGE_PILOT_BRIDGE", value)
+        self.assertIn("--discover-next", value)
+        self.assertIn("WAITING_ELIGIBLE_PUBLICATION", value)
         self.assertNotIn("--load", value)
         self.assertNotIn("--push", value)
         self.assertNotIn("ops/gotenberg/fonts", value)
