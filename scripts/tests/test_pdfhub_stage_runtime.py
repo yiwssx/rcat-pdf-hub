@@ -281,7 +281,9 @@ class StageRuntimeTests(unittest.TestCase):
         for required in ("--source-digest", "--signer-workflow", "web-receipt", "web-verify",
                          "docker --context", "type=oci,dest=", "apps/web", "5368709120"):
             self.assertIn(required, value)
-        self.assertEqual(sum(line.strip()=="check_next_publication" for line in value.splitlines()), 5)
+        # The private-engine path rechecks the enrolled source after startup.
+        self.assertEqual(sum(line.strip()=="check_next_publication" for line in value.splitlines()), 6)
+        self.assertIn("    start_private_engine\n    check_next_publication", value)
         checks = [i for i,line in enumerate(value.splitlines()) if line.strip()=="check_next_publication"]
         lines=value.splitlines()
         reserve=next(i for i,line in enumerate(lines) if "--reserve-next-build" in line)
