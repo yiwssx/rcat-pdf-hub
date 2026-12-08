@@ -179,6 +179,9 @@ echo "PDFHUB_WEB_SOURCE_ATTESTATION=PASS"
 # Fail closed if main, required CI, publication or approved window changed
 # while the source archive was being retrieved/verified.
 check_next_publication
+if [[ "$mode" == next ]]; then
+    python3 -B scripts/pdfhub-web-discover.py --reserve-next-build "$out" "$PDFHUB_STAGE_PILOT_BRIDGE" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
+fi
 candidate="$(mktemp -d "$out/pdfhub-stage-web-${SOURCE:0:12}-XXXXXX")"
 archive="$candidate/web.oci.tar"
 : > "$archive"
@@ -188,6 +191,9 @@ docker --context "$context" buildx build --builder "$builder" --platform linux/a
     --label 'org.opencontainers.image.source=https://github.com/yiwssx/rcat-pdf-hub' \
     --output "type=oci,dest=$archive,name=rcat-pdf-hub/web:stage-$SOURCE" "$work/context/apps/web"
 chmod 600 "$archive"
+# A drifted or expired next-pilot publication must not be signed after build.
+# The attempt and any partial output remain for explicit reconciliation.
+check_next_publication
 if [[ "$mode" == next ]]; then
     python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
 elif [[ "$mode" == update ]]; then
