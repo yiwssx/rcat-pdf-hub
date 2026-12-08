@@ -208,6 +208,36 @@ class StageRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(runtime.StageError, "failed Web baseline"):
             inventory()
 
+    def test_healthy_web_update_checks_running_nonroot_web_and_rejects_mount_drift(self):
+        plan = runtime.compose_plan({**runtime.WEB_REPAIR_APPS, "web": runtime.oci.WEB_UPDATE_BASELINE_IMAGE},
+                                    runtime.WEB_REPAIR_VENDORS)
+        rows = []
+        for index, (name, svc) in enumerate(plan["services"].items(), 1):
+            rows.append({
+                "Id": f"{index:064x}", "Name": "/" + runtime.PROJECT + "-" + name + "-1",
+                "Image": svc["image"],
+                "Config": {"User": "nextjs" if name == "web" else "", "Labels": {
+                    "com.docker.compose.project": runtime.PROJECT,
+                    "com.docker.compose.service": name}},
+                "HostConfig": {"Privileged": False, "NetworkMode": "bridge",
+                               "ReadonlyRootfs": name == "web", "CapDrop": ["ALL"] if name == "web" else []},
+                "Mounts": [{"Type": "tmpfs", "Destination": "/tmp"}] if name == "web" else [],
+                "State": {"Status": "running", "ExitCode": 0, "Running": True,
+                          "Health": {"Status": "healthy"}}})
+        ids = "\n".join(row["Id"] for row in rows)
+        web = next(row for row in rows if row["Config"]["Labels"]["com.docker.compose.service"] == "web")
+        def inventory():
+            with patch.object(runtime, "_docker", side_effect=[ids, json.dumps(rows)]):
+                return runtime._web_repair_inventory(plan)
+        self.assertEqual(set(inventory()), set(plan["services"]))
+        web["Mounts"] = [{"Type": "bind", "Destination": "/app"}]
+        with self.assertRaisesRegex(runtime.StageError, "persistence"):
+            inventory()
+        web["Mounts"] = []
+        web["State"]["Running"] = False
+        with self.assertRaisesRegex(runtime.StageError, "running Web"):
+            inventory()
+
     def test_web_repair_changes_only_web_image_in_canonical_plan(self):
         before = runtime.compose_plan(runtime.WEB_REPAIR_APPS, runtime.WEB_REPAIR_VENDORS)
         image = "sha256:" + "a" * 64

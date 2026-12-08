@@ -225,6 +225,42 @@ class StagingOciTests(unittest.TestCase):
                 with self.assertRaisesRegex(stage.EvidenceError, "signature"):
                     stage.verify_web_replacement(root, pub)
 
+    def test_healthy_web_update_requires_exact_source_run_and_baseline_signature(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            priv, pub = root / "private.pem", root / "public.pem"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "RSA",
+                            "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(priv)],
+                           capture_output=True, check=True)
+            subprocess.run(["openssl", "pkey", "-in", str(priv), "-pubout", "-out", str(pub)],
+                           capture_output=True, check=True)
+            source = "a" * 40
+            fixture(root / "web.oci.tar", source_sha=source)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(pub)):
+                path = stage.write_web_update(root, pub, source, 123)
+                sig = root / "web-replacement.sig"
+                def sign():
+                    subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(priv),
+                                    "-out", str(sig), str(path)], check=True, capture_output=True)
+                sign()
+                value = stage.verify_web_update(root, pub, source, 123)
+                self.assertEqual(value["baseline_web_image_id"], stage.WEB_UPDATE_BASELINE_IMAGE)
+                self.assertEqual(value["baseline_receipt_sha256"], stage.WEB_UPDATE_BASELINE_RECEIPT)
+                self.assertEqual(value["kind"], "rcat.pdfhub.private-staging-web-update")
+                with self.assertRaises(stage.EvidenceError):
+                    stage.verify_web_update(root, pub, source, 124)
+                with self.assertRaises(stage.EvidenceError):
+                    stage.verify_web_update(root, pub, "b" * 40, 123)
+                with self.assertRaises(stage.EvidenceError):
+                    stage.verify_web_replacement(root, pub)
+                with self.assertRaises(stage.EvidenceError):
+                    stage.inspect_archive(root / "web.oci.tar", source)
+                value["baseline_web_image_id"] = "sha256:" + "0" * 64
+                path.write_text(json.dumps(value))
+                sign()
+                with self.assertRaisesRegex(stage.EvidenceError, "differs"):
+                    stage.verify_web_update(root, pub, source, 123)
+
     def test_operator_detached_signature_and_tamper(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

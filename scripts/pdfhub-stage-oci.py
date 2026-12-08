@@ -86,8 +86,10 @@ def inspect_archive(archive: Path, source_sha: str = SOURCE_SHA) -> dict:
     return _inspect_approved_archive(archive, source_sha)
 
 
-def _inspect_approved_archive(archive: Path, source_sha: str) -> dict:
-    require(source_sha in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE), "Unapproved source SHA")
+def _inspect_approved_archive(archive: Path, source_sha: str, *, approved_web_source=None) -> dict:
+    require(source_sha in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE)
+            or (approved_web_source == source_sha and re.fullmatch(r"[0-9a-f]{40}", source_sha)),
+            "Unapproved source SHA")
     require(archive.is_file() and not archive.is_symlink(), "OCI archive must be a regular local file")
     with tarfile.open(archive, mode="r:") as tf:
         try:
@@ -300,8 +302,71 @@ def verify_web_replacement(directory: Path, public_key: Path) -> dict:
     return value
 
 
+# A separately authorized healthy-to-healthy Web update, anchored to the
+# actually accepted Web repair. Do not modify the original repair's authority.
+WEB_UPDATE_BASELINE_IMAGE = "sha256:137640c7aa37f1674588e0b9afa9704d199664bf5559c53828c440696d0e0037"
+WEB_UPDATE_BASELINE_RECEIPT = "f983d7a8d13fed909c91a7c6f4de83e696f53912090b8c5e78d0e8221eb7743f"
+
+
+def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: int) -> dict:
+    require(type(source) is str and re.fullmatch(r"[0-9a-f]{40}", source) is not None
+            and source not in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE)
+            and type(run_id) is int and run_id > 0, "Exact new reviewed Web source/run required")
+    require(public_key.is_file() and not public_key.is_symlink()
+            and sha256_path(public_key) == WEB_SIGNER_KEY_SHA, "Untrusted existing Web signer")
+    observed = _inspect_approved_archive(directory / "web.oci.tar", source, approved_web_source=source)
+    require(observed["image_manifest_digest"] not in (WEB_UPDATE_BASELINE_IMAGE, WEB_BASELINE_IMAGE),
+            "Web baseline cannot be replayed")
+    return {
+        "schema_version": 1,
+        "kind": "rcat.pdfhub.private-staging-web-update",
+        "source_repository": SOURCE_REPO,
+        "reviewed_source_sha": source,
+        "signed_source_inputs_run_id": run_id,
+        "baseline_receipt_sha256": WEB_UPDATE_BASELINE_RECEIPT,
+        "baseline_web_image_id": WEB_UPDATE_BASELINE_IMAGE,
+        "operator_public_key_sha256": WEB_SIGNER_KEY_SHA,
+        "component": "web",
+        "image": observed,
+        "staging_only": True,
+        "production_unchanged": True,
+    }
+
+
+def write_web_update(directory: Path, public_key: Path, source: str, run_id: int) -> Path:
+    value = web_update_receipt(directory, public_key, source, run_id)
+    path = directory / "web-replacement.json"
+    with path.open("x", encoding="utf-8") as stream:
+        path.chmod(0o600)
+        stream.write(json.dumps(value, sort_keys=True, indent=2) + "\n")
+    return path
+
+
+def verify_web_update(directory: Path, public_key: Path, source: str, run_id: int) -> dict:
+    receipt = directory / "web-replacement.json"
+    signature = directory / "web-replacement.sig"
+    require(all(p.is_file() and not p.is_symlink() for p in (receipt, signature, public_key)),
+            "Missing regular Web update evidence")
+    require(sha256_path(public_key) == WEB_SIGNER_KEY_SHA, "Untrusted existing Web signer")
+    require(0 < receipt.stat().st_size <= 16384 and 0 < signature.stat().st_size <= 16384,
+            "Invalid Web update receipt size")
+    raw = receipt.read_bytes()
+    verified = subprocess.run(
+        ["openssl", "dgst", "-sha256", "-verify", str(public_key), "-signature", str(signature)],
+        input=raw, capture_output=True, check=False, timeout=30)
+    require(verified.returncode == 0 and b"Verified OK" in verified.stdout, "Web update signature verification FAIL")
+    value = json.loads(raw)
+    require(value == web_update_receipt(directory, public_key, source, run_id),
+            "Web update signed receipt or archive differs")
+    return value
+
+
 def main(argv: list[str]) -> None:
-    if len(argv) == 3 and argv[0] == "web-receipt":
+    if len(argv) == 5 and argv[0] == "web-update-receipt":
+        print(write_web_update(Path(argv[1]), Path(argv[2]), argv[3], int(argv[4])))
+    elif len(argv) == 5 and argv[0] == "web-update-verify":
+        print(json.dumps(verify_web_update(Path(argv[1]), Path(argv[2]), argv[3], int(argv[4])), sort_keys=True))
+    elif len(argv) == 3 and argv[0] == "web-receipt":
         print(write_web_replacement(Path(argv[1]), Path(argv[2])))
     elif len(argv) == 3 and argv[0] == "web-verify":
         print(json.dumps(verify_web_replacement(Path(argv[1]), Path(argv[2])), sort_keys=True))

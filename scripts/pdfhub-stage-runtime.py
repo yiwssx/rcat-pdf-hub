@@ -581,9 +581,13 @@ def _web_repair_inventory(plan, *, failed_web=False):
              and row["HostConfig"]["Privileged"] is False
              and row["HostConfig"]["NetworkMode"] != "host", "Stage container identity differs")
         state = row["State"]
-        if name == "web" and failed_web:
-            need(state["Status"] == "exited" and state["ExitCode"] == 1,
-                 "Require observed failed Web baseline")
+        if name == "web":
+            if failed_web:
+                need(state["Status"] == "exited" and state["ExitCode"] == 1,
+                     "Require observed failed Web baseline")
+            else:
+                need(state["Running"] is True and state["Status"] == "running",
+                     "Require running Web baseline")
             need(all(m.get("Type") == "tmpfs" and m.get("Destination") == "/tmp"
                      for m in row.get("Mounts", []))
                  and row["HostConfig"]["ReadonlyRootfs"] is True
@@ -643,6 +647,17 @@ def _wait_web():
 
 def replace_failed_web(directory, receipt_sha256, machine_id):
     """Explicit local root repair of only the admitted failed Stage Web container."""
+    return _replace_web(directory, receipt_sha256, machine_id)
+
+
+def replace_healthy_web(directory, receipt_sha256, machine_id, source, run_id):
+    """One exact separately authorized update of the accepted healthy Web baseline."""
+    return _replace_web(directory, receipt_sha256, machine_id, source=source, run_id=run_id)
+
+
+def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=None):
+    healthy_update = source is not None
+    need(healthy_update == (run_id is not None), "Exact source and run required together")
     need(os.geteuid() == 0 and sys.flags.isolated and sys.dont_write_bytecode,
          "Explicit isolated local root action required")
     need(re.fullmatch(r"[a-f0-9]{32}", machine_id) is not None
@@ -659,30 +674,50 @@ def replace_failed_web(directory, receipt_sha256, machine_id):
     need(re.fullmatch(r"[a-f0-9]{64}", receipt_sha256) is not None
          and oci.sha256_path(directory / "web-replacement.json") == receipt_sha256,
          "Exact approved Web receipt differs")
-    record = oci.verify_web_replacement(directory, STAGE_KEY)
+    if healthy_update:
+        record = oci.verify_web_update(directory, STAGE_KEY, source, run_id)
+    else:
+        record = oci.verify_web_replacement(directory, STAGE_KEY)
+        source = oci.WEB_REPLACEMENT_SOURCE
     image = record["image"]["image_manifest_digest"]
-    old_plan = compose_plan(WEB_REPAIR_APPS, WEB_REPAIR_VENDORS)
-    plan = compose_plan({**WEB_REPAIR_APPS, "web": image}, WEB_REPAIR_VENDORS)
+    initial_plan = compose_plan(WEB_REPAIR_APPS, WEB_REPAIR_VENDORS)
+    baseline_apps = dict(WEB_REPAIR_APPS)
+    if healthy_update:
+        baseline_apps["web"] = oci.WEB_UPDATE_BASELINE_IMAGE
+    old_plan = compose_plan(baseline_apps, WEB_REPAIR_VENDORS)
+    plan = compose_plan({**baseline_apps, "web": image}, WEB_REPAIR_VENDORS)
     fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         base = STAGE_ROOT / "initial-compose.json"
         ipam = STAGE_ROOT / "stage-data-ipam.json"
-        override = STAGE_ROOT / "stage-web-replacement.json"
+        previous_override = STAGE_ROOT / "stage-web-replacement.json"
+        override = STAGE_ROOT / "stage-web-update.json" if healthy_update else previous_override
         for path in (base, ipam):
             _protected(path)
-        need(json.loads(base.read_text()) == old_plan
+        need(json.loads(base.read_text()) == initial_plan
              and json.loads(ipam.read_text()) == WEB_REPAIR_IPAM, "Protected Stage Compose model differs")
+        if healthy_update:
+            _protected(previous_override)
+            need(json.loads(previous_override.read_text()) == {"services": {"web": {"image": oci.WEB_UPDATE_BASELINE_IMAGE}}},
+                 "Accepted Web override differs")
+            baseline_receipt = Path("/var/lib/rcat-pdfhub-stage-intake/pdfhub-web-92fc7f968cad-7at8tqq7/web-replacement.json")
+            _protected(baseline_receipt)
+            need(oci.sha256_path(baseline_receipt) == oci.WEB_UPDATE_BASELINE_RECEIPT,
+                 "Accepted Web receipt differs")
         need(not os.path.lexists(override), "Existing Web replacement requires reconciliation")
         env = _stage_env(STAGE_ROOT / "stage.env")
         _require_containerd()
         _validate_loaded(old_plan)
         _web_repair_networks(old_plan)
-        before = _web_repair_inventory(old_plan, failed_web=True)
+        before = _web_repair_inventory(old_plan, failed_web=not healthy_update)
+        if healthy_update:
+            _observe_deployed(old_plan)
+            _wait_web()
         need(oci.sha256_path(directory / "web-replacement.json") == receipt_sha256
              and oci.sha256_path(directory / "web.oci.tar") == record["image"]["archive_sha256"],
              "Signed Web evidence changed")
-        tag = "rcat-pdf-hub/web:stage-" + oci.WEB_REPLACEMENT_SOURCE
+        tag = "rcat-pdf-hub/web:stage-" + source
         tags = _docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines()
         if tag not in tags:
             with tempfile.TemporaryDirectory(prefix="pdfhub-web-load-", dir=STAGE_ROOT) as tmp:
@@ -695,11 +730,14 @@ def replace_failed_web(directory, receipt_sha256, machine_id):
              and rows[0]["Os"] == "linux" and rows[0]["Architecture"] == "amd64",
              "Actual Web Engine ID differs")
         labels = rows[0]["Config"]["Labels"]
-        need(labels.get("org.opencontainers.image.revision") == oci.WEB_REPLACEMENT_SOURCE
+        need(labels.get("org.opencontainers.image.revision") == source
              and labels.get("org.opencontainers.image.source") == oci.SOURCE_REPO,
              "Loaded Web source identity differs")
         _validate_loaded(plan)
-        need(_web_repair_inventory(old_plan, failed_web=True) == before, "Stage inventory changed")
+        need(_web_repair_inventory(old_plan, failed_web=not healthy_update) == before, "Stage inventory changed")
+        if healthy_update:
+            _observe_deployed(old_plan)
+            _wait_web()
         with override.open("x", encoding="utf-8") as stream:
             os.fchmod(stream.fileno(), 0o600)
             json.dump({"services": {"web": {"image": image}}}, stream, sort_keys=True)
@@ -707,9 +745,12 @@ def replace_failed_web(directory, receipt_sha256, machine_id):
             os.fsync(stream.fileno())
         os.fsync(fd)
         prefix = ("compose", "--project-name", PROJECT, "--project-directory", str(STAGE_ROOT),
-                  "--env-file", "/dev/null", "-f", str(base), "-f", str(ipam), "-f", str(override))
+                  "--env-file", "/dev/null", "-f", str(base), "-f", str(ipam))
+        if healthy_update:
+            prefix += ("-f", str(previous_override))
+        prefix += ("-f", str(override))
         _docker(*prefix, "config", "--quiet", env=env)
-        # Only the failed Web slot; never down, remove volumes, restart siblings, or pull.
+        # Only the approved Web slot; never down, remove volumes, restart siblings, or pull.
         _docker(*prefix, "up", "--detach", "--no-deps", "--no-build", "--pull", "never", "web",
                 env=env, timeout=210)
         _wait_web()
@@ -748,6 +789,12 @@ def main() -> None:
     repair.add_argument("candidate", type=Path)
     repair.add_argument("--receipt-sha256", required=True)
     repair.add_argument("--machine-id", required=True)
+    update = sub.add_parser("replace-healthy-web", help="One exact authorized healthy Stage Web update")
+    update.add_argument("candidate", type=Path)
+    update.add_argument("--receipt-sha256", required=True)
+    update.add_argument("--machine-id", required=True)
+    update.add_argument("--source", required=True)
+    update.add_argument("--run-id", type=int, required=True)
     args = parser.parse_args()
     if args.mode == "plan":
         result = compose_plan(image_ids(args.candidate, args.trusted_public_key),
@@ -762,6 +809,10 @@ def main() -> None:
              and Path("/etc/machine-id").read_text("ascii").strip() == args.machine_id,
              "Wrong explicitly approved Stage host")
         print(json.dumps(_import_stage_images(args.candidate, args.receipt_sha256), sort_keys=True))
+    elif args.mode == "replace-healthy-web":
+        os.umask(0o077)
+        print(json.dumps(replace_healthy_web(args.candidate, args.receipt_sha256, args.machine_id,
+                     args.source, args.run_id), sort_keys=True))
     elif args.mode == "replace-failed-web":
         os.umask(0o077)
         print(json.dumps(replace_failed_web(args.candidate, args.receipt_sha256, args.machine_id), sort_keys=True))
