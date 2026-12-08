@@ -9,6 +9,7 @@ from pathlib import Path
 
 SHA = re.compile(r"[0-9a-f]{40}")
 PATH = b"apps/web/app/globals.css"
+TOKEN = re.compile(rb"  --radius-lg: ([0-9]{1,2})px;\n")
 
 
 def need(ok):
@@ -19,6 +20,17 @@ def need(ok):
 def utc(value):
     need(type(value) is str and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", value))
     return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def validate_delta(old, new):
+    # Narrow proposed pilot: one existing radius token, not arbitrary CSS.
+    need(0 < len(old) <= 65536 and 0 < len(new) <= 65536)
+    a, b = old.splitlines(keepends=True), new.splitlines(keepends=True)
+    need(len(a) == len(b))
+    changes = [(x, y) for x, y in zip(a, b) if x != y]
+    need(len(changes) == 1 and sum(TOKEN.fullmatch(x) is not None for x in a) == 1)
+    before, after = (TOKEN.fullmatch(x) for x in changes[0])
+    need(before is not None and after is not None and 12 <= int(after[1]) <= 24)
 
 
 def validate(env, event, git, now):
@@ -41,8 +53,8 @@ def validate(env, event, git, now):
     for sha in (base, source):
         tree = git("ls-tree", sha, "--", PATH.decode("ascii"))
         need(re.fullmatch(rb"100644 blob [0-9a-f]{40}\t"+re.escape(PATH)+rb"\n", tree))
-    need(git("show", base+":"+PATH.decode("ascii")) !=
-         git("show", source+":"+PATH.decode("ascii")))
+    validate_delta(git("show", base+":"+PATH.decode("ascii")),
+                   git("show", source+":"+PATH.decode("ascii")))
 
 
 def main():
