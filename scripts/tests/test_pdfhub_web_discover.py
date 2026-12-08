@@ -130,3 +130,70 @@ class DiscoveryTests(unittest.TestCase):
         self.head=BASE
         self.assertIsNone(m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver))
         receiver.assert_not_called()
+
+
+class PrivateEngineLifecycleTests(unittest.TestCase):
+    """Source/mocked shell checks only; no actual Docker or systemd use."""
+    script = (Path(__file__).resolve().parents[1] / "pdfhub-stage-web-candidate.sh").read_text()
+
+    def test_private_mode_reserves_before_start_and_stops_before_admission(self):
+        import subprocess
+        subprocess.run(["bash", "-n"], input=self.script, text=True, check=True)
+        s = self.script
+        reserve = s.index("python3 -B scripts/pdfhub-web-discover.py --reserve-next-build")
+        start = s.index("    start_private_engine\n")
+        verify = s.index('python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate"')
+        stop = s.index("        stop_private_engine || die")
+        publish = s.index('openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig"')
+        self.assertLess(reserve, start)
+        self.assertLess(start, verify)
+        self.assertLess(verify, stop)
+        self.assertLess(stop, publish)
+        self.assertIn('[[ "$1" != --discover-next-private-engine ]] || private_engine=1', s)
+        self.assertIn('--property=MemoryMax=5G --property=CPUQuota=300%', s)
+        self.assertIn('memory=5g,memory-swap=5g,cpu-period=100000,cpu-quota=300000,restart-policy=no', s)
+        self.assertIn('export DOCKER_CONFIG="$engine_work/docker-cli"', s)
+        self.assertNotIn("unix:///var/run/docker.sock", s)
+
+    def test_stop_only_own_transient_unit_and_refuse_uncertain_cleanup(self):
+        import subprocess
+        import tempfile
+        import os
+        body = ("stop_private_engine() {" +
+                self.script.split("stop_private_engine() {", 1)[1].split("\nstart_private_engine() {", 1)[0])
+        # Stub all systemctl access. Never contact the real user manager.
+        fixture = r'''
+set -euo pipefail
+engine_unit=rcat-pdfhub-web-next-engine.fixture
+sock="$1/socket"
+engine_stop_attempted=0
+stopped=0
+systemctl() {
+    [[ "$1" == --user && "$3" == "$engine_unit.service" ]] || return 9
+    if [[ "$2" == stop ]]; then
+        [[ "${CASE}" != stop_failure ]] || return 1
+        stopped=1
+        return 0
+    fi
+    [[ "$2" == show && "$4" == -p && "$6" == --value ]] || return 9
+    case "$5" in
+        LoadState) echo loaded ;;
+        ActiveState) if [[ "$stopped" == 1 && "${CASE}" != active ]]; then echo inactive; else echo active; fi ;;
+        MainPID) if [[ "${CASE}" == pid ]]; then echo 123; else echo 0; fi ;;
+        *) return 9 ;;
+    esac
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            for case in ("success", "stop_failure", "active", "pid", "socket"):
+                with self.subTest(case=case):
+                    p = Path(tmp) / "socket"
+                    if case == "socket":
+                        p.symlink_to(Path(tmp) / "stale")
+                    result = subprocess.run(["bash", "-c", fixture + "\n" + body +
+                        "\nstop_private_engine\n", "fixture", tmp], text=True,
+                        capture_output=True, env={**os.environ, "CASE": case})
+                    self.assertEqual(result.returncode == 0, case == "success", result.stderr)
+                    self.assertEqual("PDFHUB_PRIVATE_ENGINE_STOP=PASS" in result.stdout, case == "success")
+                    if p.is_symlink():
+                        p.unlink()
