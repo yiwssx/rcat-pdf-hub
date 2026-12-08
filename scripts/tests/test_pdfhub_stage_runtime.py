@@ -281,7 +281,17 @@ class StageRuntimeTests(unittest.TestCase):
         for required in ("--source-digest", "--signer-workflow", "web-receipt", "web-verify",
                          "docker --context", "type=oci,dest=", "apps/web", "5368709120"):
             self.assertIn(required, value)
-        self.assertEqual(value.splitlines().count("check_next_publication"), 2)
+        self.assertEqual(value.splitlines().count("check_next_publication"), 3)
+        checks = [i for i,line in enumerate(value.splitlines()) if line=="check_next_publication"]
+        lines=value.splitlines()
+        reserve=next(i for i,line in enumerate(lines) if "--reserve-next-build" in line)
+        build=next(i for i,line in enumerate(lines) if 'buildx build --builder' in line)
+        sign=next(i for i,line in enumerate(lines) if 'openssl dgst -sha256 -sign' in line)
+        self.assertLess(checks[0],checks[1])
+        self.assertLess(checks[1],reserve)
+        self.assertLess(reserve,build)
+        self.assertLess(build,checks[2])
+        self.assertLess(checks[2],sign)
         self.assertIn("pdfhub-web-discover.py", value)
         self.assertIn("PDFHUB_STAGE_PILOT_BRIDGE", value)
         self.assertIn("--discover-next", value)
