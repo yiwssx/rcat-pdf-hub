@@ -109,3 +109,24 @@ class DiscoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.reserve_build(root,BASE,m.BASELINE,1,4,self.artifact["digest"])
             self.assertEqual(list(root.iterdir()),[])
+
+
+    def test_receive_exact_public_object_only_after_direct_parent_check(self):
+        from unittest.mock import Mock
+        receiver=Mock()
+        parents=[{"sha":BASE}]
+        def api(endpoint):
+            if endpoint.endswith("/git/commits/"+SOURCE):
+                return {"sha":SOURCE,"parents":parents}
+            return self.api(endpoint)
+        result=m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver)
+        self.assertEqual(result["source"],SOURCE)
+        receiver.assert_called_once_with(SOURCE)
+        receiver.reset_mock()
+        parents.append({"sha":"5"*40})
+        with self.assertRaises(ValueError):
+            m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver)
+        receiver.assert_not_called()
+        self.head=BASE
+        self.assertIsNone(m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver))
+        receiver.assert_not_called()
