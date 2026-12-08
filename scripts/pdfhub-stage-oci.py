@@ -308,14 +308,25 @@ WEB_UPDATE_BASELINE_IMAGE = "sha256:137640c7aa37f1674588e0b9afa9704d199664bf5559
 WEB_UPDATE_BASELINE_RECEIPT = "f983d7a8d13fed909c91a7c6f4de83e696f53912090b8c5e78d0e8221eb7743f"
 
 
-def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: int) -> dict:
+# Separate, bounded second pilot anchored to the actually accepted 8 Dec Web
+# receipt. Do not invalidate old receipts or permit replay of the accepted SHA.
+NEXT_WEB_BASE_SOURCE = "62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56"
+NEXT_WEB_BASE_IMAGE = "sha256:a6d6941486bb6fc323de770370fbf945913024c687d0caaeee7b31e9090286b8"
+NEXT_WEB_BASE_RECEIPT = "b5651c05766796445e8e7f852d85dc4b44ccb46ef7c775083a8b2fdbc1e6e62b"
+
+
+def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False) -> dict:
+    require(type(next_pilot) is bool, "Explicit Web pilot mode required")
+    base_image = NEXT_WEB_BASE_IMAGE if next_pilot else WEB_UPDATE_BASELINE_IMAGE
+    base_receipt = NEXT_WEB_BASE_RECEIPT if next_pilot else WEB_UPDATE_BASELINE_RECEIPT
     require(type(source) is str and re.fullmatch(r"[0-9a-f]{40}", source) is not None
             and source not in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE)
+            and (not next_pilot or source != NEXT_WEB_BASE_SOURCE)
             and type(run_id) is int and run_id > 0, "Exact new reviewed Web source/run required")
     require(public_key.is_file() and not public_key.is_symlink()
             and sha256_path(public_key) == WEB_SIGNER_KEY_SHA, "Untrusted existing Web signer")
     observed = _inspect_approved_archive(directory / "web.oci.tar", source, approved_web_source=source)
-    require(observed["image_manifest_digest"] not in (WEB_UPDATE_BASELINE_IMAGE, WEB_BASELINE_IMAGE),
+    require(observed["image_manifest_digest"] not in (base_image, WEB_UPDATE_BASELINE_IMAGE, WEB_BASELINE_IMAGE),
             "Web baseline cannot be replayed")
     return {
         "schema_version": 1,
@@ -323,8 +334,8 @@ def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: i
         "source_repository": SOURCE_REPO,
         "reviewed_source_sha": source,
         "signed_source_inputs_run_id": run_id,
-        "baseline_receipt_sha256": WEB_UPDATE_BASELINE_RECEIPT,
-        "baseline_web_image_id": WEB_UPDATE_BASELINE_IMAGE,
+        "baseline_receipt_sha256": base_receipt,
+        "baseline_web_image_id": base_image,
         "operator_public_key_sha256": WEB_SIGNER_KEY_SHA,
         "component": "web",
         "image": observed,
@@ -333,8 +344,8 @@ def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: i
     }
 
 
-def write_web_update(directory: Path, public_key: Path, source: str, run_id: int) -> Path:
-    value = web_update_receipt(directory, public_key, source, run_id)
+def write_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False) -> Path:
+    value = web_update_receipt(directory, public_key, source, run_id, next_pilot=next_pilot)
     path = directory / "web-replacement.json"
     with path.open("x", encoding="utf-8") as stream:
         path.chmod(0o600)
@@ -342,7 +353,7 @@ def write_web_update(directory: Path, public_key: Path, source: str, run_id: int
     return path
 
 
-def verify_web_update(directory: Path, public_key: Path, source: str, run_id: int) -> dict:
+def verify_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False) -> dict:
     receipt = directory / "web-replacement.json"
     signature = directory / "web-replacement.sig"
     require(all(p.is_file() and not p.is_symlink() for p in (receipt, signature, public_key)),
@@ -356,13 +367,17 @@ def verify_web_update(directory: Path, public_key: Path, source: str, run_id: in
         input=raw, capture_output=True, check=False, timeout=30)
     require(verified.returncode == 0 and b"Verified OK" in verified.stdout, "Web update signature verification FAIL")
     value = json.loads(raw)
-    require(value == web_update_receipt(directory, public_key, source, run_id),
+    require(value == web_update_receipt(directory, public_key, source, run_id, next_pilot=next_pilot),
             "Web update signed receipt or archive differs")
     return value
 
 
 def main(argv: list[str]) -> None:
-    if len(argv) == 5 and argv[0] == "web-update-receipt":
+    if len(argv) == 5 and argv[0] == "web-next-receipt":
+        print(write_web_update(Path(argv[1]), Path(argv[2]), argv[3], int(argv[4]), next_pilot=True))
+    elif len(argv) == 5 and argv[0] == "web-next-verify":
+        print(json.dumps(verify_web_update(Path(argv[1]), Path(argv[2]), argv[3], int(argv[4]), next_pilot=True), sort_keys=True))
+    elif len(argv) == 5 and argv[0] == "web-update-receipt":
         print(write_web_update(Path(argv[1]), Path(argv[2]), argv[3], int(argv[4])))
     elif len(argv) == 5 and argv[0] == "web-update-verify":
         print(json.dumps(verify_web_update(Path(argv[1]), Path(argv[2]), argv[3], int(argv[4])), sort_keys=True))
