@@ -650,14 +650,43 @@ def replace_failed_web(directory, receipt_sha256, machine_id):
     return _replace_web(directory, receipt_sha256, machine_id)
 
 
-def replace_healthy_web(directory, receipt_sha256, machine_id, source, run_id):
+def replace_healthy_web(directory, receipt_sha256, machine_id, source, run_id, *, next_pilot=False):
     """One exact separately authorized update of the accepted healthy Web baseline."""
-    return _replace_web(directory, receipt_sha256, machine_id, source=source, run_id=run_id)
+    return _replace_web(directory, receipt_sha256, machine_id, source=source, run_id=run_id, next_pilot=next_pilot)
 
 
-def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=None):
+def _web_update_chain(next_pilot):
+    """Verify prior overrides and signed custody, preserve existing files."""
+    previous = STAGE_ROOT / "stage-web-replacement.json"
+    _protected(previous)
+    need(json.loads(previous.read_text()) == {"services": {"web": {"image": oci.WEB_UPDATE_BASELINE_IMAGE}}},
+         "Accepted Web override differs")
+    baseline_receipt = Path("/var/lib/rcat-pdfhub-stage-intake/pdfhub-web-92fc7f968cad-7at8tqq7/web-replacement.json")
+    _protected(baseline_receipt)
+    need(oci.sha256_path(baseline_receipt) == oci.WEB_UPDATE_BASELINE_RECEIPT,
+         "Accepted Web receipt differs")
+    update = STAGE_ROOT / "stage-web-update.json"
+    if not next_pilot:
+        return (previous,), update
+    _protected(update)
+    need(json.loads(update.read_text()) == {"services": {"web": {"image": oci.NEXT_WEB_BASE_IMAGE}}},
+         "Accepted next-pilot Web override differs")
+    custody = Path("/var/lib/rcat-pdfhub-stage-intake/pending-v1") / oci.NEXT_WEB_BASE_RECEIPT
+    _protected(custody, directory=True)
+    for name in ("web-replacement.json", "web-replacement.sig", "web.oci.tar"):
+        _protected(custody / name)
+    need(oci.sha256_path(custody / "web-replacement.json") == oci.NEXT_WEB_BASE_RECEIPT,
+         "Accepted next-pilot Web receipt differs")
+    prior = oci.verify_web_update(custody, STAGE_KEY, oci.NEXT_WEB_BASE_SOURCE, 47978806387)
+    need(prior["image"]["image_manifest_digest"] == oci.NEXT_WEB_BASE_IMAGE,
+         "Accepted next-pilot image differs")
+    return (previous, update), STAGE_ROOT / "stage-web-next-update.json"
+
+
+def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=None, next_pilot=False):
     healthy_update = source is not None
-    need(healthy_update == (run_id is not None), "Exact source and run required together")
+    need(healthy_update == (run_id is not None) and type(next_pilot) is bool
+         and (not next_pilot or healthy_update), "Exact source, run and pilot required together")
     need(os.geteuid() == 0 and sys.flags.isolated and sys.dont_write_bytecode,
          "Explicit isolated local root action required")
     need(re.fullmatch(r"[a-f0-9]{32}", machine_id) is not None
@@ -675,7 +704,7 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
          and oci.sha256_path(directory / "web-replacement.json") == receipt_sha256,
          "Exact approved Web receipt differs")
     if healthy_update:
-        record = oci.verify_web_update(directory, STAGE_KEY, source, run_id)
+        record = oci.verify_web_update(directory, STAGE_KEY, source, run_id, next_pilot=next_pilot)
     else:
         record = oci.verify_web_replacement(directory, STAGE_KEY)
         source = oci.WEB_REPLACEMENT_SOURCE
@@ -683,7 +712,7 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
     initial_plan = compose_plan(WEB_REPAIR_APPS, WEB_REPAIR_VENDORS)
     baseline_apps = dict(WEB_REPAIR_APPS)
     if healthy_update:
-        baseline_apps["web"] = oci.WEB_UPDATE_BASELINE_IMAGE
+        baseline_apps["web"] = oci.NEXT_WEB_BASE_IMAGE if next_pilot else oci.WEB_UPDATE_BASELINE_IMAGE
     old_plan = compose_plan(baseline_apps, WEB_REPAIR_VENDORS)
     plan = compose_plan({**baseline_apps, "web": image}, WEB_REPAIR_VENDORS)
     fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -692,19 +721,14 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
         base = STAGE_ROOT / "initial-compose.json"
         ipam = STAGE_ROOT / "stage-data-ipam.json"
         previous_override = STAGE_ROOT / "stage-web-replacement.json"
-        override = STAGE_ROOT / "stage-web-update.json" if healthy_update else previous_override
+        override = previous_override
+        chain = ()
         for path in (base, ipam):
             _protected(path)
         need(json.loads(base.read_text()) == initial_plan
              and json.loads(ipam.read_text()) == WEB_REPAIR_IPAM, "Protected Stage Compose model differs")
         if healthy_update:
-            _protected(previous_override)
-            need(json.loads(previous_override.read_text()) == {"services": {"web": {"image": oci.WEB_UPDATE_BASELINE_IMAGE}}},
-                 "Accepted Web override differs")
-            baseline_receipt = Path("/var/lib/rcat-pdfhub-stage-intake/pdfhub-web-92fc7f968cad-7at8tqq7/web-replacement.json")
-            _protected(baseline_receipt)
-            need(oci.sha256_path(baseline_receipt) == oci.WEB_UPDATE_BASELINE_RECEIPT,
-                 "Accepted Web receipt differs")
+            chain, override = _web_update_chain(next_pilot)
         need(not os.path.lexists(override), "Existing Web replacement requires reconciliation")
         env = _stage_env(STAGE_ROOT / "stage.env")
         _require_containerd()
@@ -746,8 +770,8 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
         os.fsync(fd)
         prefix = ("compose", "--project-name", PROJECT, "--project-directory", str(STAGE_ROOT),
                   "--env-file", "/dev/null", "-f", str(base), "-f", str(ipam))
-        if healthy_update:
-            prefix += ("-f", str(previous_override))
+        for prior_override in chain:
+            prefix += ("-f", str(prior_override))
         prefix += ("-f", str(override))
         _docker(*prefix, "config", "--quiet", env=env)
         # Only the approved Web slot; never down, remove volumes, restart siblings, or pull.
@@ -795,6 +819,7 @@ def main() -> None:
     update.add_argument("--machine-id", required=True)
     update.add_argument("--source", required=True)
     update.add_argument("--run-id", type=int, required=True)
+    update.add_argument("--next-pilot", action="store_true", help="Separately approved exact next Web baseline only")
     args = parser.parse_args()
     if args.mode == "plan":
         result = compose_plan(image_ids(args.candidate, args.trusted_public_key),
@@ -812,7 +837,7 @@ def main() -> None:
     elif args.mode == "replace-healthy-web":
         os.umask(0o077)
         print(json.dumps(replace_healthy_web(args.candidate, args.receipt_sha256, args.machine_id,
-                     args.source, args.run_id), sort_keys=True))
+                     args.source, args.run_id, next_pilot=args.next_pilot), sort_keys=True))
     elif args.mode == "replace-failed-web":
         os.umask(0o077)
         print(json.dumps(replace_failed_web(args.candidate, args.receipt_sha256, args.machine_id), sort_keys=True))

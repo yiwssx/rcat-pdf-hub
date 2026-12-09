@@ -248,6 +248,18 @@ class StagingOciTests(unittest.TestCase):
                 self.assertEqual(value["baseline_receipt_sha256"], stage.WEB_UPDATE_BASELINE_RECEIPT)
                 self.assertEqual(value["kind"], "rcat.pdfhub.private-staging-web-update")
                 with self.assertRaises(stage.EvidenceError):
+                    stage.verify_web_update(root, pub, source, 123, next_pilot=True)
+                next_value = stage.web_update_receipt(root, pub, source, 123, next_pilot=True)
+                self.assertEqual(next_value["baseline_web_image_id"], stage.NEXT_WEB_BASE_IMAGE)
+                self.assertEqual(next_value["baseline_receipt_sha256"], stage.NEXT_WEB_BASE_RECEIPT)
+                with self.assertRaises(stage.EvidenceError):
+                    stage.web_update_receipt(root, pub, stage.NEXT_WEB_BASE_SOURCE, 123, next_pilot=True)
+                path.write_text(json.dumps(next_value)); sign()
+                self.assertEqual(stage.verify_web_update(root, pub, source, 123, next_pilot=True), next_value)
+                with self.assertRaises(stage.EvidenceError):
+                    stage.verify_web_update(root, pub, source, 123)
+                path.write_text(json.dumps(value)); sign()
+                with self.assertRaises(stage.EvidenceError):
                     stage.verify_web_update(root, pub, source, 124)
                 with self.assertRaises(stage.EvidenceError):
                     stage.verify_web_update(root, pub, "b" * 40, 123)

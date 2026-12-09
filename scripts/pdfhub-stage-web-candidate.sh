@@ -12,15 +12,70 @@ KEY_SHA=8e8ec5bcd4158413f33df62051ffc368cc509235986faaa1ef1def299a1d7cb5
 die() { printf 'PDFHUB_WEB_BUILD_BLOCKED=%s\n' "$*" >&2; exit 1; }
 [[ "${PDFHUB_STAGE_APPROVAL:-}" == APPROVED_PRIVATE_STAGE_BUILD_ONLY ]] || die "Explicit Web-only build acknowledgement required"
 mode=repair
-if [[ $# != 0 ]]; then
-    [[ $# == 5 && "$1" == --update ]] || die "Use --update SOURCE RUN ARTIFACT WRAPPER_SHA256"
-    mode=update
-    SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
-    [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ && "$WRAPPER" =~ ^[a-f0-9]{64}$ ]] || die "Exact approved source/run/artifact required"
-    [[ "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
-fi
+private_engine=0
+publication_event=workflow_dispatch
+baseline_source=92fc7f968cad14b7a664caa3c53e698c34114269
 [[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
 [[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
+discover_next() {
+    python3 -B scripts/pdfhub-web-discover.py "${PDFHUB_STAGE_PILOT_BRIDGE:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}"
+}
+if [[ $# != 0 ]]; then
+    mode=update
+    if [[ "$1" == --next-update || "$1" == --discover-next || "$1" == --discover-next-private-engine ]]; then
+        [[ "${PDFHUB_STAGE_NEXT_APPROVAL:-}" == APPROVED_NEXT_PRIVATE_STAGE_BUILD_ONLY ]] || die "Separate next pilot build acknowledgement required"
+        mode=next
+        publication_event=push
+        baseline_source=62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56
+    fi
+    if [[ ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && $# == 1 ]]; then
+        [[ "$1" != --discover-next-private-engine ]] || private_engine=1
+        # Reuse the existing baseline-fixed reservation as the scheduled
+        # poll stop condition. No retry, candidate download or engine start
+        # after a completed OR partial one-use attempt. Atomic reservation
+        # below still arbitrates simultaneous first polls.
+        existing_attempt="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}/web-next-build-${baseline_source}.attempt.json"
+        [[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"
+        metadata="$(discover_next)"
+        if [[ "$metadata" == null ]]; then
+            echo "PDFHUB_WEB_BUILD=WAITING_ELIGIBLE_PUBLICATION"
+            exit 0
+        fi
+        pins="$(python3 - "$metadata" <<'DISCOVERY_PINS'
+import json,re,sys
+v=json.loads(sys.argv[1])
+if not (type(v) is dict and v.get("execution_authorized") is False
+        and type(v.get("source")) is str and re.fullmatch("[0-9a-f]{40}",v["source"])
+        and type(v.get("run_id")) is int and v["run_id"]>0
+        and type(v.get("artifact_id")) is int and v["artifact_id"]>0
+        and type(v.get("wrapper_digest")) is str and re.fullmatch("sha256:[0-9a-f]{64}",v["wrapper_digest"])):
+    raise SystemExit("PDFHUB_WEB_DISCOVERY_PINS=REFUSED")
+print(v["source"],v["run_id"],v["artifact_id"],v["wrapper_digest"][7:])
+DISCOVERY_PINS
+)"
+        read -r SOURCE RUN ARTIFACT WRAPPER <<< "$pins"
+    else
+        [[ $# == 5 && ( "$1" == --update || "$1" == --next-update ) ]] || die "Use --update or --next-update SOURCE RUN ARTIFACT WRAPPER_SHA256, or --discover-next[-private-engine]"
+        SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
+    fi
+    [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ && "$WRAPPER" =~ ^[a-f0-9]{64}$ ]] || die "Exact approved source/run/artifact required"
+    [[ "$SOURCE" != "$baseline_source" && "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
+fi
+check_next_publication() {
+    [[ "$mode" == next ]] || return 0
+    local metadata
+    metadata="$(discover_next)"
+    python3 - "$metadata" "$SOURCE" "$RUN" "$ARTIFACT" "$WRAPPER" <<'DISCOVERY_CHECK'
+import json,sys
+v=json.loads(sys.argv[1])
+if not (type(v) is dict and v.get("source")==sys.argv[2]
+        and v.get("run_id")==int(sys.argv[3]) and v.get("artifact_id")==int(sys.argv[4])
+        and v.get("wrapper_digest")=="sha256:"+sys.argv[5]
+        and v.get("execution_authorized") is False):
+    raise SystemExit("PDFHUB_WEB_DISCOVERY_BINDING=REFUSED")
+DISCOVERY_CHECK
+}
+check_next_publication
 context=pdfhub-stage
 builder=pdfhub-stage-builder
 out="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}"
@@ -31,30 +86,120 @@ priv="${PDFHUB_STAGE_SIGN_KEY:?existing signing key required}"
 [[ -f "$priv" && ! -L "$priv" && "$(stat -c %u "$priv")" == "$(id -u)" ]] || die "Protected existing private key required"
 [[ "$(stat -c %a "$priv")" == 600 || "$(stat -c %a "$priv")" == 400 ]] || die "Private key mode"
 [[ "$(openssl pkey -in "$priv" -pubout | sha256sum | cut -d' ' -f1)" == "$KEY_SHA" ]] || die "Signing key does not match enrolled public key"
-default="$(docker context inspect default --format '{{.Endpoints.docker.Host}}')"
-endpoint="$(docker context inspect "$context" --format '{{.Endpoints.docker.Host}}')"
-[[ "$endpoint" == unix://* && "$endpoint" != "$default" ]] || die "Stage endpoint is not distinct local Unix socket"
-[[ "$(docker --context "$context" info --format '{{json .SecurityOptions}}')" == *rootless* ]] || die "Require existing running rootless Stage Engine"
-info="$(docker --context "$context" buildx inspect "$builder")"
-grep -Eq '^[[:space:]]*Driver:[[:space:]]+docker-container([[:space:]]|$)' <<< "$info" || die "Existing isolated builder required"
-grep -Eq "^[[:space:]]*Endpoint:[[:space:]]+${context}([[:space:]]|$)" <<< "$info" || die "Builder endpoint differs"
-# Reuse existing limits; never start an unbounded/default builder.
-limits="$(docker --context "$context" container inspect "buildx_buildkit_${builder}0" --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.CpuPeriod}} {{.HostConfig.CpuQuota}}')"
-[[ "$limits" == '5368709120 5368709120 100000 300000' ]] || die "Existing 5 GiB/3 CPU builder limits not verified"
+verify_builder() {
+    default="$(docker context inspect default --format '{{.Endpoints.docker.Host}}')"
+    endpoint="$(docker context inspect "$context" --format '{{.Endpoints.docker.Host}}')"
+    [[ "$endpoint" == unix://* && "$endpoint" != "$default" ]] || die "Stage endpoint is not distinct local Unix socket"
+    [[ "$(docker --context "$context" info --format '{{json .SecurityOptions}}')" == *rootless* ]] || die "Require existing running rootless Stage Engine"
+    info="$(docker --context "$context" buildx inspect "$builder")"
+    grep -Eq '^[[:space:]]*Driver:[[:space:]]+docker-container([[:space:]]|$)' <<< "$info" || die "Existing isolated builder required"
+    grep -Eq "^[[:space:]]*Endpoint:[[:space:]]+${context}([[:space:]]|$)" <<< "$info" || die "Builder endpoint differs"
+    # Reuse existing limits; never start an unbounded/default builder.
+    limits="$(docker --context "$context" container inspect "buildx_buildkit_${builder}0" --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.CpuPeriod}} {{.HostConfig.CpuQuota}}')"
+    [[ "$limits" == '5368709120 5368709120 100000 300000' ]] || die "Existing 5 GiB/3 CPU builder limits not verified"
+}
+# Explicit opt-in lifecycle derived from the verified original L2 launcher.
+# Keep the existing manual/existing-engine modes. No production connection,
+# shared Docker config, historical workspace reuse or persistent service.
+engine_attempted=0
+engine_stop_attempted=0
+engine_unit=""
+private_engine_preflight() {
+    base="$HOME/rcat-pdfhub-stage"
+    [[ "$out" == "$base/output" && "$base" == "$(realpath -e "$base")" ]] || die "Existing canonical private builder workspace required"
+    [[ -d "$base" && ! -L "$base" && "$(stat -c '%u:%a' "$base")" == "$(id -u):700" ]] || die "Unsafe private builder workspace"
+    lock="$base/resume-l2.lock"
+    [[ -f "$lock" && ! -L "$lock" && "$(stat -c '%u:%a:%h' "$lock")" == "$(id -u):600:1" ]] || die "Existing protected builder lock required"
+    exec 9<"$lock"
+    flock -n 9 || die "Another private build is active"
+    [[ -n ${XDG_RUNTIME_DIR:-} && -d "$XDG_RUNTIME_DIR" && ! -L "$XDG_RUNTIME_DIR" && "$(stat -c '%u' "$XDG_RUNTIME_DIR")" == "$(id -u)" ]] || die "Existing user runtime required"
+    systemctl --user show-environment >/dev/null
+    cg="$(systemctl show "user@$(id -u).service" -p ControlGroup --value)"
+    [[ "$cg" == /* && "$cg" != / && "$cg" != *..* ]] || die "Existing user control group missing"
+    for ctl in cpu memory; do grep -qw "$ctl" "/sys/fs/cgroup${cg}/cgroup.controllers" || die "Missing user resource controller"; done
+    rootless="$(command -v dockerd-rootless.sh)" || die "Existing rootless Docker launcher required"
+    [[ "$rootless" == /* && -x "$rootless" ]] || die "Invalid rootless Docker launcher"
+}
+stop_private_engine() {
+    engine_stop_attempted=1
+    local load active pid
+    # Only the unique transient unit created for this candidate.
+    load="$(systemctl --user show "$engine_unit.service" -p LoadState --value)" || return 1
+    if [[ "$load" != not-found ]]; then
+        systemctl --user stop "$engine_unit.service" || return 1
+    fi
+    load="$(systemctl --user show "$engine_unit.service" -p LoadState --value)" || return 1
+    if [[ "$load" != not-found ]]; then
+        active="$(systemctl --user show "$engine_unit.service" -p ActiveState --value)" || return 1
+        pid="$(systemctl --user show "$engine_unit.service" -p MainPID --value)" || return 1
+        [[ "$active" == inactive && "$pid" == 0 ]] || return 1
+    fi
+    [[ ! -S "$sock" && ! -L "$sock" ]] || return 1
+    echo "PDFHUB_PRIVATE_ENGINE_STOP=PASS"
+}
+start_private_engine() {
+    engine_work="$(mktemp -d "$base/web-next-engine.XXXXXX")"
+    [[ -d "$engine_work" && ! -L "$engine_work" && "$(stat -c '%u:%a' "$engine_work")" == "$(id -u):700" ]] || die "Fresh private engine workspace required"
+    mkdir -m 700 "$engine_work/docker-cli" "$engine_work/data" "$engine_work/exec"
+    printf '{}\n' > "$engine_work/daemon.json"
+    unset DOCKER_HOST DOCKER_CONTEXT DOCKER_CONFIG BUILDX_BUILDER DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+    export DOCKER_CONFIG="$engine_work/docker-cli"
+    engine_unit="rcat-pdfhub-${engine_work##*/}"
+    sock="$engine_work/docker.sock"
+    [[ "$(systemctl --user show "$engine_unit.service" -p LoadState --value)" == not-found ]] || die "Fresh engine unit required"
+    engine_attempted=1
+    systemd-run --user --unit="$engine_unit" --property=Delegate=yes --property=MemoryMax=5G --property=CPUQuota=300% --property=KillMode=control-group \
+        --setenv="PATH=$PATH" --setenv="XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \
+        --setenv="DOCKERD_ROOTLESS_ROOTLESSKIT_STATE_DIR=$engine_work/rootlesskit" \
+        --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS= --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=true \
+        "$rootless" --host="unix://$sock" --data-root="$engine_work/data" --exec-root="$engine_work/exec" --pidfile="$engine_work/docker.pid" --config-file="$engine_work/daemon.json"
+    for ((i=0;i<60;i++)); do
+        if [[ -S "$sock" && ! -L "$sock" ]] && docker -H "unix://$sock" info >/dev/null 2>&1; then break; fi
+        sleep 2
+    done
+    [[ -S "$sock" && ! -L "$sock" && "$(stat -c '%u' "$sock")" == "$(id -u)" ]] || die "Private socket not ready"
+    [[ "$(docker -H "unix://$sock" info --format '{{.DockerRootDir}}')" == "$engine_work/data" ]] || die "Private data root mismatch"
+    docker -H "unix://$sock" info --format '{{json .SecurityOptions}}' | grep -q 'name=rootless' || die "Private engine not rootless"
+    [[ "$(systemctl --user show "$engine_unit.service" -p MemoryMax --value)" == 5368709120 ]] || die "Engine memory limit missing"
+    [[ "$(systemctl --user show "$engine_unit.service" -p CPUQuotaPerSecUSec --value)" == 3s ]] || die "Engine CPU limit missing"
+    [[ "$(systemctl --user show "$engine_unit.service" -p KillMode --value)" == control-group ]] || die "Engine cleanup boundary missing"
+    docker context create "$context" --docker "host=unix://$sock"
+    docker --context "$context" buildx create --name "$builder" --driver docker-container --driver-opt memory=5g,memory-swap=5g,cpu-period=100000,cpu-quota=300000,restart-policy=no "$context"
+    docker --context "$context" buildx inspect "$builder" --bootstrap
+    verify_builder
+}
+cleanup() {
+    local rc=$?
+    trap - EXIT
+    if [[ "$engine_attempted" == 1 && "$engine_stop_attempted" == 0 ]]; then
+        if ! stop_private_engine; then
+            echo "PDFHUB_PRIVATE_ENGINE_STOP=UNCONFIRMED" >&2
+            rc=1
+        fi
+    fi
+    rm -rf -- "$work" || rc=1
+    exit "$rc"
+}
+if [[ "$private_engine" == 1 ]]; then
+    private_engine_preflight
+else
+    verify_builder
+fi
 work="$(mktemp -d "$out/.web-source-XXXXXX")"
-trap 'rm -rf -- "$work"' EXIT
-if [[ "$mode" == update ]]; then
+trap cleanup EXIT
+if [[ "$mode" != repair ]]; then
     gh api "repos/$REPO/actions/runs/$RUN" > "$work/run.json"
     gh api "repos/$REPO/actions/artifacts/$ARTIFACT" > "$work/artifact.json"
-    python3 - "$work" "$SOURCE" "$RUN" "$ARTIFACT" "$WRAPPER" <<'PIN_CHECK'
+    python3 - "$work" "$SOURCE" "$RUN" "$ARTIFACT" "$WRAPPER" "$publication_event" <<'PIN_CHECK'
 import json, sys
 from pathlib import Path
 root, source, run, artifact, wrapper = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+event = sys.argv[6]
 r = json.loads((root / "run.json").read_text())
 a = json.loads((root / "artifact.json").read_text())
 w = a.get("workflow_run") or {}
 if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branch") == "main"
-        and r.get("event") == "workflow_dispatch" and r.get("status") == "completed" and r.get("conclusion") == "success"
+        and r.get("event") == event and (event != "push" or r.get("run_attempt") == 1) and r.get("status") == "completed" and r.get("conclusion") == "success"
         and r.get("path") == ".github/workflows/manual-signed-source-inputs.yml"
         and (r.get("actor") or {}).get("id") == 48784420
         and (r.get("triggering_actor") or {}).get("id") == 48784420
@@ -64,13 +209,14 @@ if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branc
         and w.get("id") == run and w.get("head_sha") == source and w.get("head_branch") == "main"):
     raise SystemExit("Exact authorized signed source run/artifact mismatch")
 PIN_CHECK
-    git merge-base --is-ancestor 92fc7f968cad14b7a664caa3c53e698c34114269 "$SOURCE" || die "Not a descendant of accepted Web source"
-    git diff --no-renames --name-only -z 92fc7f968cad14b7a664caa3c53e698c34114269 "$SOURCE" > "$work/delta"
+    git merge-base --is-ancestor "$baseline_source" "$SOURCE" || die "Not a descendant of accepted Web source"
+    git diff --no-renames --name-only -z "$baseline_source" "$SOURCE" > "$work/delta"
     web_delta=0
     while IFS= read -r -d '' name; do
         case "$name" in
             apps/web/*) web_delta=1 ;;
             scripts/*) ;; # reviewed deployment/test tooling, not another runtime context
+            .github/workflows/manual-signed-source-inputs.yml|.github/workflows/lean-ci.yml) [[ "$mode" == next ]] || die "Unsupported publisher delta" ;;
             *) die "Mixed or unsupported source delta" ;;
         esac
     done < "$work/delta"
@@ -127,6 +273,17 @@ for filename, key in (("Dockerfile", "dockerfile_sha256"), ("package-lock.json",
         raise SystemExit("Signed build input differs")
 PY
 echo "PDFHUB_WEB_SOURCE_ATTESTATION=PASS"
+# Fail closed if main, required CI, publication or approved window changed
+# while the source archive was being retrieved/verified.
+check_next_publication
+if [[ "$mode" == next ]]; then
+    python3 -B scripts/pdfhub-web-discover.py --reserve-next-build "$out" "$PDFHUB_STAGE_PILOT_BRIDGE" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
+fi
+if [[ "$private_engine" == 1 ]]; then
+    # No engine startup until exact source verification and durable one-use reservation.
+    start_private_engine
+    check_next_publication
+fi
 candidate="$(mktemp -d "$out/pdfhub-stage-web-${SOURCE:0:12}-XXXXXX")"
 archive="$candidate/web.oci.tar"
 : > "$archive"
@@ -136,14 +293,71 @@ docker --context "$context" buildx build --builder "$builder" --platform linux/a
     --label 'org.opencontainers.image.source=https://github.com/yiwssx/rcat-pdf-hub' \
     --output "type=oci,dest=$archive,name=rcat-pdf-hub/web:stage-$SOURCE" "$work/context/apps/web"
 chmod 600 "$archive"
-if [[ "$mode" == update ]]; then
+# A drifted or expired next-pilot publication must not be signed after build.
+# The attempt and any partial output remain for explicit reconciliation.
+check_next_publication
+if [[ "$mode" == next ]]; then
+    python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
+elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
 else
     python3 scripts/pdfhub-stage-oci.py web-receipt "$candidate" "$pub" >/dev/null
 fi
 openssl dgst -sha256 -sign "$priv" -out "$candidate/web-replacement.sig" "$candidate/web-replacement.json"
 chmod 600 "$candidate/web-replacement.sig"
-if [[ "$mode" == update ]]; then
+if [[ "$mode" == next ]]; then
+    python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate" "$pub" "$SOURCE" "$RUN"
+    if [[ "$private_engine" == 1 ]]; then
+        # Never expose an admissible binding if the private engine did not stop.
+        stop_private_engine || die "Private engine cleanup unconfirmed; preserve attempt"
+    fi
+    # Bind the completed signed Web receipt to the independently enrolled
+    # bridge/window and the exact one-use build reservation. Publish the
+    # binding signature LAST; L3 never admits incomplete builder output.
+    check_next_publication
+    python3 -B - "$out" "$candidate" "$PDFHUB_STAGE_PILOT_BRIDGE" \
+      "$PDFHUB_STAGE_PILOT_ISSUED_AT" "$PDFHUB_STAGE_PILOT_EXPIRES_AT" \
+      "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" <<'ENROLLMENT_BINDING'
+import hashlib,json,os,sys
+from pathlib import Path
+out,candidate=map(Path,sys.argv[1:3])
+bridge,issued,expires,source,run,artifact,wrapper=sys.argv[3:]
+baseline="62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56"
+reservation=json.loads((out/("web-next-build-"+baseline+".attempt.json")).read_bytes())
+expected=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=baseline,bridge=bridge,
+              source=source,run_id=int(run),artifact_id=int(artifact),wrapper_digest=wrapper,
+              deployment_authorized=False)
+if reservation!=expected:
+    raise SystemExit("PDFHUB_WEB_BUILD_BINDING=REFUSED")
+receipt=candidate/"web-replacement.json"
+signature=candidate/"web-replacement.sig"
+binding=dict(kind="rcat.pdfhub.web.next-admission.v1",reservation=expected,
+             issued_at=issued,expires_at=expires,candidate=candidate.name,
+             receipt_sha256=hashlib.sha256(receipt.read_bytes()).hexdigest(),
+             signature_sha256=hashlib.sha256(signature.read_bytes()).hexdigest())
+with (candidate/"web-next-admission.json").open("xb") as f:
+    f.write(json.dumps(binding,sort_keys=True,separators=(",",":")).encode("ascii"))
+    f.flush();os.fsync(f.fileno())
+ENROLLMENT_BINDING
+    check_next_publication
+    openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
+    chmod 600 "$candidate/.web-next-admission.sig"
+    openssl dgst -sha256 -verify "$pub" -signature "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
+    python3 -B - "$candidate" <<'PUBLISH_BINDING'
+import os,sys
+from pathlib import Path
+root=Path(sys.argv[1])
+with (root/".web-next-admission.sig").open("rb") as f:
+    os.fsync(f.fileno())
+os.link(root/".web-next-admission.sig",root/"web-next-admission.sig",follow_symlinks=False)
+(root/".web-next-admission.sig").unlink()
+fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+try:
+    os.fsync(fd)
+finally:
+    os.close(fd)
+PUBLISH_BINDING
+elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-verify "$candidate" "$pub" "$SOURCE" "$RUN"
 else
     python3 scripts/pdfhub-stage-oci.py web-verify "$candidate" "$pub"

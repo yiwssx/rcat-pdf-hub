@@ -1,7 +1,11 @@
-name: Manual signed PDF Hub source inputs (not OCI images)
+name: Signed PDF Hub source inputs (not OCI images)
 
 on:
   workflow_dispatch:
+  # Disabled unless separately enrolled for one exact owner main push.
+  push:
+    branches: [main]
+    paths: ['apps/web/app/globals.css']
 
 permissions:
   contents: read
@@ -9,7 +13,14 @@ permissions:
 jobs:
   source-input-candidate:
     name: Sign reviewed PDF Hub Git source and build-input receipt
-    if: github.ref == 'refs/heads/main' && github.actor == 'yiwssx'
+    if: >-
+      github.ref == 'refs/heads/main' && github.actor == 'yiwssx' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.actor_id == '48784420' &&
+      github.triggering_actor == 'yiwssx' && github.run_attempt == '1' &&
+      github.event.forced == false && github.event.deleted == false &&
+      vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
+      github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -22,6 +33,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify one separately enrolled Web source publication
+        if: github.event_name == 'push'
+        env:
+          PILOT_BASE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_BASE }}
+          PILOT_ISSUED_AT: ${{ vars.RCAT_PDFHUB_WEB_PILOT_ISSUED_AT }}
+          PILOT_EXPIRES_AT: ${{ vars.RCAT_PDFHUB_WEB_PILOT_EXPIRES_AT }}
+        run: python3 scripts/pdfhub-web-publisher-guard.py
       - name: Verify tracked source and excluded institutional fonts
         shell: bash
         run: |

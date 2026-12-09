@@ -255,6 +255,25 @@ class StageRuntimeTests(unittest.TestCase):
             self.assertEqual(conn.call_count, 30)
             self.assertEqual(conn.return_value.close.call_count, 30)
 
+    def test_next_pilot_keeps_old_overrides_and_checks_prior_signed_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, update = root/"stage-web-replacement.json", root/"stage-web-update.json"
+            old.write_text(json.dumps({"services":{"web":{"image":runtime.oci.WEB_UPDATE_BASELINE_IMAGE}}}))
+            update.write_text(json.dumps({"services":{"web":{"image":runtime.oci.NEXT_WEB_BASE_IMAGE}}}))
+            def digest(path):
+                return runtime.oci.NEXT_WEB_BASE_RECEIPT if runtime.oci.NEXT_WEB_BASE_RECEIPT in str(path) else runtime.oci.WEB_UPDATE_BASELINE_RECEIPT
+            with patch.object(runtime,"STAGE_ROOT",root), patch.object(runtime,"_protected"), \
+                 patch.object(runtime.oci,"sha256_path",side_effect=digest), \
+                 patch.object(runtime.oci,"verify_web_update",return_value={"image":{"image_manifest_digest":runtime.oci.NEXT_WEB_BASE_IMAGE}}) as verify:
+                self.assertEqual(runtime._web_update_chain(False), ((old,),update))
+                self.assertEqual(runtime._web_update_chain(True),
+                                 ((old,update),root/"stage-web-next-update.json"))
+                verify.assert_called_once()
+                update.write_text("{}")
+                with self.assertRaises(runtime.StageError):
+                    runtime._web_update_chain(True)
+
     def test_web_candidate_build_script_syntax_and_scoped_inputs(self):
         script = ROOT / "scripts/pdfhub-stage-web-candidate.sh"
         subprocess.run(["bash", "-n", str(script)], check=True, capture_output=True)
@@ -262,6 +281,32 @@ class StageRuntimeTests(unittest.TestCase):
         for required in ("--source-digest", "--signer-workflow", "web-receipt", "web-verify",
                          "docker --context", "type=oci,dest=", "apps/web", "5368709120"):
             self.assertIn(required, value)
+        # The private-engine path rechecks the enrolled source after startup.
+        self.assertEqual(sum(line.strip()=="check_next_publication" for line in value.splitlines()), 6)
+        self.assertIn("    start_private_engine\n    check_next_publication", value)
+        checks = [i for i,line in enumerate(value.splitlines()) if line.strip()=="check_next_publication"]
+        lines=value.splitlines()
+        reserve=next(i for i,line in enumerate(lines) if "--reserve-next-build" in line)
+        build=next(i for i,line in enumerate(lines) if 'buildx build --builder' in line)
+        sign=next(i for i,line in enumerate(lines) if 'openssl dgst -sha256 -sign' in line)
+        self.assertLess(checks[0],checks[1])
+        self.assertLess(checks[1],reserve)
+        start=next(i for i,line in enumerate(lines) if line.strip()=="start_private_engine")
+        self.assertLess(reserve,start)
+        self.assertLess(start,checks[2])
+        self.assertLess(checks[2],build)
+        self.assertLess(build,checks[3])
+        self.assertLess(checks[3],sign)
+        binding=next(i for i,line in enumerate(lines) if '"web-next-admission.json").open("xb")' in line)
+        binding_sign=next(i for i,line in enumerate(lines) if 'openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig"' in line)
+        self.assertLess(sign,checks[4])
+        self.assertLess(checks[4],binding)
+        self.assertLess(binding,checks[5])
+        self.assertLess(checks[5],binding_sign)
+        self.assertIn("pdfhub-web-discover.py", value)
+        self.assertIn("PDFHUB_STAGE_PILOT_BRIDGE", value)
+        self.assertIn("--discover-next", value)
+        self.assertIn("WAITING_ELIGIBLE_PUBLICATION", value)
         self.assertNotIn("--load", value)
         self.assertNotIn("--push", value)
         self.assertNotIn("ops/gotenberg/fonts", value)

@@ -76,9 +76,19 @@ for marker in (
 for forbidden in ("packages: write", "contents: write", "docker build",
                   "docker push", "docker login", "secrets.", "pull_request_target:"):
     assert forbidden not in pdf_signer, f"Unapproved signer capability: {forbidden}"
-assert not re.search(r"(?m)^  (?:push|pull_request|pull_request_target|schedule):", pdf_signer), (
-    "Signed PDF Hub source candidate must be manual-only"
-)
+# Proposed bounded source-only push publication, default disabled. The
+# separate private build/activation authorities are NOT changed.
+assert not re.search(r"(?m)^  (?:pull_request|pull_request_target|schedule):", pdf_signer)
+for marker in (
+    "branches: [main]", "paths: ['apps/web/app/globals.css']",
+    "github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE",
+    "vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true'",
+    "github.run_attempt == '1'", "github.actor_id == '48784420'",
+    "github.triggering_actor == 'yiwssx'", "github.event.forced == false",
+    "github.event.deleted == false", "scripts/pdfhub-web-publisher-guard.py",
+):
+    assert marker in pdf_signer, f"Bounded source publisher missing guard: {marker}"
+
 check_receipt = subprocess.run(
     [sys.executable, "scripts/pdfhub-hda06-source-receipt.py", "--check"],
     cwd=ROOT, capture_output=True, text=True, timeout=30, check=False,
