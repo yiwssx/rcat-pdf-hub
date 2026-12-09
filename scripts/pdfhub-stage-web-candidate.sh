@@ -30,6 +30,12 @@ if [[ $# != 0 ]]; then
     fi
     if [[ ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && $# == 1 ]]; then
         [[ "$1" != --discover-next-private-engine ]] || private_engine=1
+        # Reuse the existing baseline-fixed reservation as the scheduled
+        # poll stop condition. No retry, candidate download or engine start
+        # after a completed OR partial one-use attempt. Atomic reservation
+        # below still arbitrates simultaneous first polls.
+        existing_attempt="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}/web-next-build-${baseline_source}.attempt.json"
+        [[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"
         metadata="$(discover_next)"
         if [[ "$metadata" == null ]]; then
             echo "PDFHUB_WEB_BUILD=WAITING_ELIGIBLE_PUBLICATION"

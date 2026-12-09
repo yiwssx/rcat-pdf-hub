@@ -145,6 +145,9 @@ class PrivateEngineLifecycleTests(unittest.TestCase):
         verify = s.index('python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate"')
         stop = s.index("        stop_private_engine || die")
         publish = s.index('openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig"')
+        self.assertLess(s.index('[[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]]'),
+                        s.index('metadata="$(discover_next)"'))
+        self.assertIn('/web-next-build-${baseline_source}.attempt.json', s)
         self.assertLess(reserve, start)
         self.assertLess(start, verify)
         self.assertLess(verify, stop)
