@@ -2,6 +2,7 @@ import re
 import subprocess
 import zipfile
 from io import BytesIO
+from itertools import groupby
 from pathlib import Path
 from string import Formatter
 from tempfile import TemporaryDirectory
@@ -284,7 +285,27 @@ def _text_coordinates(width: float, height: float, position: str, margin: float)
     return x, y, align
 
 
-def _draw_text(c: canvas.Canvas, text: str, x: float, y: float, align: str) -> None:
+def _draw_text(
+    c: canvas.Canvas, text: str, x: float, y: float, align: str, font: str, font_size: float,
+) -> None:
+    # Some Noto Sans Thai builds omit ASCII letters, digits and punctuation.
+    # Keep Thai glyphs in the embedded font and use Helvetica for missing ASCII.
+    widths = getattr(pdfmetrics.getFont(font).face, "charWidths", None)
+    if widths is not None and any(32 <= ord(char) <= 126 and ord(char) not in widths for char in text):
+        def font_for(char: str) -> str:
+            return "Helvetica" if 32 <= ord(char) <= 126 and ord(char) not in widths else font
+
+        runs = [(name, "".join(chars)) for name, chars in groupby(text, key=font_for)]
+        width = sum(pdfmetrics.stringWidth(run, name, font_size) for name, run in runs)
+        offset = width if align == "right" else width / 2 if align == "center" else 0
+        line = c.beginText(x - offset, y)
+        for name, run in runs:
+            line.setFont(name, font_size)
+            line.textOut(run)
+        c.drawText(line)
+        return
+
+    c.setFont(font, font_size)
     if align == "left":
         c.drawString(x, y, text)
     elif align == "right":
@@ -324,7 +345,6 @@ def watermark_text(
 
         def draw(c: canvas.Canvas, *, _x=x, _y=y, _align=align):
             c.saveState()
-            c.setFont(font, font_size)
             try:
                 c.setFillAlpha(opacity)
             except AttributeError:
@@ -332,7 +352,7 @@ def watermark_text(
                 pass
             c.translate(_x, _y)
             c.rotate(rotation)
-            _draw_text(c, text, 0, 0, _align)
+            _draw_text(c, text, 0, 0, _align, font, font_size)
             c.restoreState()
 
         page.merge_page(_overlay_page(width, height, draw))
@@ -372,8 +392,7 @@ def add_page_numbers(
         x, y, align = _text_coordinates(width, height, position, margin)
 
         def draw(c: canvas.Canvas, *, _text=text, _x=x, _y=y, _align=align):
-            c.setFont(font, font_size)
-            _draw_text(c, _text, _x, _y, _align)
+            _draw_text(c, _text, _x, _y, _align, font, font_size)
 
         page.merge_page(_overlay_page(width, height, draw))
     with output.open("wb") as fh:

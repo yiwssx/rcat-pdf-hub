@@ -397,7 +397,9 @@ class PilotAcceptanceTest(unittest.TestCase):
             "cohort": "RCAT staff",
         }
         self.evidence["tool_evidence"] = [proof]
-        with self.assertRaisesRegex(ValueError, "SSO"):
+        with self.assertRaisesRegex(
+            ValueError, r"^institutional_sso_report requires structured evidence$"
+        ):
             module.verify(self.registry, self.evidence)
 
 

@@ -9,9 +9,58 @@ if [ -z "${BACKUP_DIR}" ]; then
   echo "Usage: $0 <backup-directory>" >&2
   exit 2
 fi
-bash scripts/verify-backup.sh "${BACKUP_DIR}"
+# The DR proof must cover exactly the inputs that will be restored, not
+# merely whichever files a syntactically valid checksum list happens to cover.
+storage_backend="$(python3 - "${BACKUP_DIR}" <<'PY_INPUTS'
+import re
+import stat
+import sys
+from pathlib import Path
 
-storage_backend="$(sed -n 's/^PDFHUB_STORAGE_BACKEND=//p' "${BACKUP_DIR}/manifest.env")"
+root = Path(sys.argv[1])
+
+def refuse():
+    raise SystemExit("dr-drill: FAIL — checksum coverage of the restore inputs not confirmed")
+
+def fixed(name, text=False):
+    path = root / name
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or not info.st_size:
+        refuse()
+    if text:
+        with path.open(encoding="ascii") as stream:
+            data = stream.read(16385)
+        if len(data) > 16384:
+            refuse()
+        return data
+
+try:
+    fields = [
+        row.split("=", 1)[1]
+        for row in fixed("manifest.env", text=True).splitlines()
+        if row.startswith("PDFHUB_STORAGE_BACKEND=")
+    ]
+    storage = {"local": "pdf-data.tar.gz", "s3": "s3-objects.tar.gz"}.get(fields[0]) if len(fields) == 1 else None
+    if storage is None:
+        refuse()
+    required = {"manifest.env", "postgres.dump", storage}
+    listed = set()
+    for line in fixed("SHA256SUMS", text=True).splitlines():
+        match = re.fullmatch(r"[0-9a-f]{64} [ *](manifest[.]env|postgres[.]dump|pdf-data[.]tar[.]gz|s3-objects[.]tar[.]gz)", line)
+        if not match or match[1] in listed:
+            refuse()
+        listed.add(match[1])
+    if listed != required:
+        refuse()
+    for name in required:
+        fixed(name)
+except (OSError, ValueError):
+    refuse()
+
+print(fields[0])
+PY_INPUTS
+)"
+bash scripts/verify-backup.sh "${BACKUP_DIR}"
 project="pdfhub-drill-$(date -u +%Y%m%d%H%M%S)-$$"
 # Pick an unused local port, or validate the operator's explicit choice.
 # The drill-specific Compose overlay below binds Caddy on loopback only.
@@ -65,8 +114,32 @@ case "${clamav_enabled}" in
 esac
 
 cleanup() {
-  dc down -v --remove-orphans >/dev/null 2>&1 || true
-  rm -rf "${PDFHUB_NAS_PATH}" >/dev/null 2>&1 || true
+  local rc=0 kind found
+  dc down -v --remove-orphans >/dev/null 2>&1 || rc=1
+  rm -rf -- "${PDFHUB_NAS_PATH}" >/dev/null 2>&1 || rc=1
+  for kind in container network volume; do
+    local extra=()
+    if [ "${kind}" = container ]; then extra+=(--all); fi
+    if ! found="$(timeout 15s docker "${kind}" ls -q "${extra[@]}" --filter "label=com.docker.compose.project=${project}")"; then
+      rc=1
+    elif [ -n "${found}" ]; then
+      rc=1
+    fi
+  done
+  if [ -e "${PDFHUB_NAS_PATH}" ] || [ -L "${PDFHUB_NAS_PATH}" ]; then rc=1; fi
+  return "${rc}"
+}
+
+finish() {
+  local code="$?"
+  trap - EXIT ERR
+  if ! cleanup; then
+    printf '%s\n' 'dr-drill: FAIL — isolated project cleanup not confirmed' >&2
+    if [ "${code}" -eq 0 ]; then code=1; fi
+  elif [ "${code}" -eq 0 ]; then
+    printf 'dr-drill: PASS %s restored, validated, and removed\n' "${project}"
+  fi
+  exit "${code}"
 }
 report_failure() {
   local code="$?"
@@ -87,7 +160,7 @@ report_failure() {
   dc logs --tail 25 --no-color api caddy clamav >&2 || true
 }
 trap report_failure ERR
-trap cleanup EXIT
+trap finish EXIT
 
 printf 'dr-drill: starting isolated dependencies %s\n' "${project}"
 dependencies=(postgres valkey gotenberg)
@@ -132,5 +205,3 @@ PDFHUB_RESTORE_CONFIRM=YES bash scripts/restore.sh "${BACKUP_DIR}"
 curl -fsS "http://127.0.0.1:${port}/healthz" >/dev/null
 curl -fsS "http://127.0.0.1:${port}/readyz" >/dev/null
 python3 scripts/load-smoke.py --url "http://127.0.0.1:${port}" --requests 30 --concurrency 5 --max-error-rate 0 --max-p95-ms 2000
-
-printf 'dr-drill: PASS %s restored and validated in isolated project\n' "${project}"

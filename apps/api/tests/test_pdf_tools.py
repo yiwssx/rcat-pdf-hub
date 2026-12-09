@@ -60,3 +60,25 @@ def test_language_validator_rejects_command_metacharacters():
 def test_run_rejects_untrusted_executable():
     with pytest.raises(ValueError, match="untrusted PDF command"):
         pdf_tools._run(["sh", "-c", "true"])
+
+
+def test_thai_overlay_font_preserves_latin_letters_digits_and_punctuation(tmp_path: Path):
+    if not any(Path(path).is_file() for path in (
+        "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansThai-Regular.ttf",
+    )):
+        pytest.skip("Noto Sans Thai is installed in the pinned API image")
+    source = tmp_path / "source.pdf"
+    _make_pdf(source, pages=2)
+    watermark = tmp_path / "watermark.pdf"
+    pdf_tools.watermark_text(source, watermark, "ตรวจแล้ว RCAT 2026", rotation=0)
+    numbered = tmp_path / "numbered.pdf"
+    pdf_tools.add_page_numbers(source, numbered, format_text="หน้า {page} / {total}")
+    for idx, page in enumerate(PdfReader(watermark).pages, 1):
+        text = page.extract_text()
+        assert f"base-{idx}" in text
+        assert "ตรวจแล้ว RCAT 2026" in text
+    for idx, page in enumerate(PdfReader(numbered).pages, 1):
+        text = page.extract_text()
+        assert f"base-{idx}" in text
+        assert f"หน้า {idx} / 2" in text
