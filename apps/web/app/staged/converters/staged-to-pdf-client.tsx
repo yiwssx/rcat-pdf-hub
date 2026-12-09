@@ -72,6 +72,7 @@ export function StagedToPdfClient({
   const [selectedId, setSelectedId] = useState("");
   const [uploadCandidate, setUploadCandidate] = useState<File | null>(null);
   const [urlInput, setUrlInput] = useState("");
+  const [publisherPages, setPublisherPages] = useState("");
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -81,6 +82,8 @@ export function StagedToPdfClient({
   const format = availableFormats.find((item) => item.id === formatId)
     ?? initiallySelected;
   const isUrl = format.id === "T33";
+  const isPublisher = format.id === "T21";
+  const validPublisherPages = /^(?:[1-9]|1[0-9]|2[0-4])$/.test(publisherPages);
   const choices = useMemo(
     () => files.filter((file) => identity && ownedAndLive(file, identity.name)
       && variantFor(file, format.variants)),
@@ -105,6 +108,7 @@ export function StagedToPdfClient({
         if (!active) return;
         setIdentity(me);
         setFiles(owned);
+        setPublisherPages("");
         setSelectedId(owned.find((file) => file.id === requestedFileId)?.id ?? "");
       } catch {
         if (active) setError("โปรดเข้าสู่ระบบด้วยบัญชีที่มีสิทธิ์ก่อนใช้งาน");
@@ -121,6 +125,7 @@ export function StagedToPdfClient({
     if (!availableFormats.some((item) => item.id === value)) return;
     setFormatId(value);
     setUrlInput("");
+    setPublisherPages("");
     setSelectedId("");
     setUploadCandidate(null);
     setSubmitted(null);
@@ -146,6 +151,7 @@ export function StagedToPdfClient({
       }
       setFiles((previous) => [stored, ...previous.filter((item) => item.id !== stored.id)]);
       setSelectedId(stored.id);
+      setPublisherPages("");
       setUploadCandidate(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "ไม่สามารถอัปโหลดไฟล์ได้");
@@ -161,6 +167,7 @@ export function StagedToPdfClient({
     if (!isUrl && (!selected || !route
       || !ownedAndLive(selected, identity.name)
       || !matchesVariant(selected, route))) return;
+    if (isPublisher && !validPublisherPages) return;
     const publicUrl = urlInput.trim();
     if (isUrl && !looksLikePublicHttpsInput(publicUrl)) {
       setError("ต้องเป็น URL แบบ HTTPS สาธารณะที่ถูกต้อง ไม่ใช่ไฟล์หรือที่อยู่ภายในเครือข่าย");
@@ -175,7 +182,9 @@ export function StagedToPdfClient({
       const job = isUrl
         ? await createJob("to-pdf/url", { url: publicUrl }, SESSION_AUTH)
         : await createJob("to-pdf/" + route!.route,
-          { file_id: selected!.id }, SESSION_AUTH);
+          isPublisher
+            ? { file_id: selected!.id, expected_pages: Number(publisherPages) }
+            : { file_id: selected!.id }, SESSION_AUTH);
       setSubmitted(job);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "ไม่สามารถสร้างงานได้");
@@ -238,7 +247,7 @@ export function StagedToPdfClient({
                 <div className="t90DocumentStageField">
                   <label htmlFor="t90-to-pdf-source">ไฟล์ที่ผ่านการตรวจชนิดและเป็นของบัญชีนี้</label>
                   <NativeSelect id="t90-to-pdf-source" value={selected?.id ?? ""}
-                    onChange={(event) => { setSelectedId(event.target.value); setSubmitted(null); }}
+                    onChange={(event) => { setSelectedId(event.target.value); setPublisherPages(""); setSubmitted(null); }}
                     disabled={uploading || submitting || !choices.length} required>
                     <option value="">เลือกไฟล์ที่ต้องการแปลง</option>
                     {choices.map((file) => <option key={file.id} value={file.id}>
@@ -247,13 +256,24 @@ export function StagedToPdfClient({
                   </NativeSelect>
                 </div>
               )}
+              {isPublisher && selected && (
+                <div className="t90DocumentStageField">
+                  <label htmlFor="t90-publisher-pages">จำนวนหน้าในไฟล์ Publisher ต้นฉบับ</label>
+                  <Input id="t90-publisher-pages" type="number" inputMode="numeric"
+                    min={1} max={24} step={1} value={publisherPages} required
+                    aria-describedby="t90-publisher-pages-help" disabled={uploading || submitting}
+                    onChange={(event) => { setPublisherPages(event.target.value); setSubmitted(null); }} />
+                  <p id="t90-publisher-pages-help">กรอกจำนวนหน้าจาก Microsoft Publisher (1–24 หน้า) ระบบจะไม่ส่ง PDF ที่จำนวนหน้าไม่ตรงหรือมีหน้าว่าง</p>
+                </div>
+              )}
               {!isUrl && !canUpload && identity && <p role="alert">บัญชีนี้ไม่มีสิทธิ์ files:write สำหรับอัปโหลด</p>}
               {!allowed && identity && <p role="alert">บัญชีนี้ไม่มีสิทธิ์ {requiredScope}</p>}
               {!canDownload && identity && <p role="alert">ต้องมีสิทธิ์ files:read และ jobs:read เพื่อรับผลลัพธ์</p>}
               {error && <p role="alert" className="t90DocumentStageError">{error}</p>}
               <Button type="submit" className="t90DocumentStageSubmit"
                 disabled={uploading || submitting || !allowed || !canDownload || format.withheld
-                  || (isUrl ? !looksLikePublicHttpsInput(urlInput.trim()) : !selected)}>
+                  || (isUrl ? !looksLikePublicHttpsInput(urlInput.trim()) : !selected)
+                  || (isPublisher && !validPublisherPages)}>
                 {submitting ? "กำลังสร้างงาน…" : "แปลงเป็น PDF"}
               </Button>
             </form>

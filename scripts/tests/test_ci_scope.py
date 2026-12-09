@@ -42,6 +42,16 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(r["gotenberg"])
         self.assertTrue(r["ops"])
 
+    def test_converter_harness_changes_require_pinned_image(self):
+        for path in ("scripts/test-t90-2-thai-gotenberg.sh",
+                     "scripts/test-t90-2-publisher-gotenberg.sh"):
+            with self.subTest(path=path):
+                scope = mod.classify([path])
+                self.assertTrue(scope["gotenberg"])
+                self.assertTrue(scope["ops"])
+                self.assertFalse(scope["database"])
+                self.assertFalse(scope["t90_stack"])
+
     def test_unknown_fails_closed(self):
         r = mod.classify(["new-component/custom.ext"])
         self.assertTrue(r["backend"])

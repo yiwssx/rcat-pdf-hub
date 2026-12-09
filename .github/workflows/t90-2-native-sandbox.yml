@@ -23,6 +23,8 @@ on:
       - "ops/url-fetcher/**"
       - "compose.url-fetcher.yaml"
       - "apps/api/app/services/t90_2_works_nonempty_corpus_selftest.py"
+      - "scripts/prepare-t34-works-corpus.py"
+      - "scripts/tests/test_prepare_t34_works_corpus.py"
       - "apps/api/app/services/to_pdf_heif_native.py"
       - "apps/api/Dockerfile"
       - "compose.native-sidecar.yaml"
@@ -63,26 +65,28 @@ jobs:
           set -euo pipefail
           # Source: libwps official public OSS-Fuzz seed, NOT a generated
           # mock and NOT an assertion that every legacy Works WPS is readable.
-          corpus="$(mktemp -d)"
+          temp="$(mktemp -d)"
+          corpus="$temp/fixtures"
+          mkdir -m 0755 "$corpus" "$temp/build"
           bridge="rcat-t90-works-qa"
           cleanup() {
             docker rm -f t90-works-gotenberg >/dev/null 2>&1 || true
             docker network rm "$bridge" >/dev/null 2>&1 || true
-            rm -rf "$corpus"
+            rm -rf -- "$temp"
           }
           trap cleanup EXIT
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_t34_works_corpus.py'
           curl --fail --silent --show-error --location --retry 3 \
-            --max-time 80 --proto '=https' --proto-redir '=https' \
+            --max-time 80 --max-filesize 1800000 --proto '=https' --proto-redir '=https' \
             'https://downloads.sourceforge.net/project/libwps/corpus/wpsfuzzer_seed_corpus.zip' \
-            -o "$corpus/wpsfuzzer_seed_corpus.zip"
-          file "$corpus/wpsfuzzer_seed_corpus.zip"
-          echo '95c919a7506f6be30d90c100df6f5fa29bcf9e75a1bbef7a509de65b42e5aa5a  '"$corpus/wpsfuzzer_seed_corpus.zip" | sha256sum -c -
+            -o "$temp/upstream.zip"
+          python3 scripts/prepare-t34-works-corpus.py \
+            "$temp/upstream.zip" "$corpus/wpsfuzzer_seed_corpus.zip"
           unzip -t "$corpus/wpsfuzzer_seed_corpus.zip"
-          chmod 0755 "$corpus"
           chmod 0444 "$corpus/wpsfuzzer_seed_corpus.zip"
           # Add only independent source-text reader to QA image; deployment
           # image and default production API/Gotenberg remain unchanged.
-          cat > "$corpus/Dockerfile" <<'DOCKER'
+          cat > "$temp/build/Dockerfile" <<'DOCKER'
           FROM pdfhub-t90-2-native-qa
           USER root
           RUN apt-get update -qq && \
@@ -90,7 +94,7 @@ jobs:
                 libwps-tools && rm -rf /var/lib/apt/lists/*
           USER pdfhub
           DOCKER
-          docker build -f "$corpus/Dockerfile" -t t90-works-readable-image "$corpus"
+          docker build -t t90-works-readable-image "$temp/build"
           docker network create --internal "$bridge"
           docker build -t t90-works-gotenberg-image ops/gotenberg
           docker run -d --name t90-works-gotenberg \

@@ -464,7 +464,10 @@ def fb2_to_pdf(source: Path, output: Path) -> None:
     _html_to_pdf(fb2_to_safe_html(source), output)
 
 
-def office_document_to_pdf(source: Path, output: Path, *, original_suffix: str) -> None:
+def office_document_to_pdf(
+    source: Path, output: Path, *, original_suffix: str,
+    publisher_expected_pages: int | None = None,
+) -> None:
     """Forward validated Office bytes with original extension to pinned Gotenberg.
 
     Stored upload names are randomized and may lack the original extension.
@@ -478,6 +481,9 @@ def office_document_to_pdf(source: Path, output: Path, *, original_suffix: str) 
         raise ValueError("Unsupported Office document extension")
     if source.stat().st_size > MAX_IMAGE_BYTES:
         raise ValueError("Office input exceeds staged file-size limit")
+    if original_suffix == ".pub":
+        from app.services.to_pdf_publisher import checked_publisher_page_count
+        checked_publisher_page_count(publisher_expected_pages)
     # Slide count is verifiable from the source package. An HTTP 200 PDF with
     # one surviving slide out of many must never be accepted as successful.
     from app.services.to_pdf_slide_integrity import expected_slide_pages
@@ -493,10 +499,10 @@ def office_document_to_pdf(source: Path, output: Path, *, original_suffix: str) 
                 )
         response.raise_for_status()
         if original_suffix == ".pub":
-            # T21: the shared PDF gate checks any page. Publisher needs
-            # all output pages visibly nonblank or the job fails closed.
+            # Check the original's supplied page count before inspecting ink.
+            # Two nonblank pages are not a valid result for a three-page source.
             from app.services.to_pdf_publisher import validate_publisher_pdf_pages
-            validate_publisher_pdf_pages(response.content)
+            validate_publisher_pdf_pages(response.content, expected_pages=publisher_expected_pages)
         _checked_pdf(response.content, output, expected_pages=slide_pages)
 
 

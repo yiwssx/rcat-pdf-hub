@@ -22,13 +22,20 @@ class ConvertRequest(BaseModel):
     file_id: str = Field(min_length=1, max_length=36)
 
 
+class PublisherConvertRequest(ConvertRequest):
+    expected_pages: int = Field(strict=True, ge=1, le=24)
+
+
 class URLConvertRequest(BaseModel):
     """URL-only job, never a fake uploaded .url file."""
     model_config = ConfigDict(extra="forbid")
     url: str = Field(min_length=10, max_length=1800)
 
 
-def _submit(req: ConvertRequest, principal: Principal, db: Session, operation: str) -> JobOut:
+def _submit(
+    req: ConvertRequest, principal: Principal, db: Session, operation: str,
+    *, params: dict | None = None,
+) -> JobOut:
     if not settings.to_pdf_tools_enabled:
         raise HTTPException(status_code=404, detail="Staged conversion is disabled")
     record = db.get(FileRecord, req.file_id)
@@ -42,7 +49,7 @@ def _submit(req: ConvertRequest, principal: Principal, db: Session, operation: s
     extensions = (".tif", ".tiff") if suffix == ".tiff" else (suffix,)
     if record.content_type != mime or not record.original_name.lower().endswith(extensions):
         raise HTTPException(status_code=415, detail="Uploaded format does not match conversion")
-    return _create_job(db, principal, operation, [req.file_id], {})
+    return _create_job(db, principal, operation, [req.file_id], params or {})
 
 
 @router.post("/txt", response_model=JobOut, status_code=202)
@@ -295,11 +302,13 @@ def legacy_hwp3_to_pdf(
 
 @router.post("/pub", response_model=JobOut, status_code=202)
 def publisher_to_pdf(
-    req: ConvertRequest,
+    req: PublisherConvertRequest,
     principal: Principal = Depends(require_scope("pdf:convert")),
     db: Session = Depends(get_db),
 ):
-    return _submit(req, principal, db, "pub-to-pdf")
+    return _submit(
+        req, principal, db, "pub-to-pdf", params={"expected_pages": req.expected_pages},
+    )
 
 
 @router.post("/mobi", response_model=JobOut, status_code=202)

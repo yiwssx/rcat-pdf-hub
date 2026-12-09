@@ -7,6 +7,11 @@ const txt = {
   created_at: "2026-11-09T00:00:00Z", expires_at: null,
 };
 
+const pub = {
+  ...txt, id: "publisher-file-1", original_name: "ต้นฉบับ.pub", content_type: "application/x-mspublisher",
+};
+const anotherPub = { ...pub, id: "publisher-file-2", original_name: "อีกฉบับ.pub" };
+
 async function mockSession(page: Page, scope = true) {
   await page.route("**/api/v1/auth/me", (route) => route.fulfill({
     json: {
@@ -19,7 +24,7 @@ async function mockSession(page: Page, scope = true) {
   }));
   await page.route("**/api/v1/files?limit=200&offset=0", (route) => route.fulfill({
     json: [
-      txt,
+      txt, pub, anotherPub,
       { ...txt, id: "foreign", source_system: "user:other", original_name: "foreign.txt" },
       { ...txt, id: "mime-wrong", content_type: "image/jpeg" },
       { ...txt, id: "expired", expires_at: "2020-01-01T00:00:00Z" },
@@ -61,7 +66,7 @@ test("one T90-2 stage handles typed upload source, scoped enqueue and result", a
   await expect(page.getByLabel("ไฟล์ที่ผ่านการตรวจชนิดและเป็นของบัญชีนี้")
     .locator("option")).toHaveCount(2); // empty option + user's TXT
   await expect(page.getByRole("note").first()).toContainText("Production");
-  await expect(page.getByLabel("เครื่องมือแปลงไฟล์").locator('option[value="T21"]')).toHaveCount(0);
+  await expect(page.getByLabel("เครื่องมือแปลงไฟล์").locator('option[value="T21"]')).toHaveCount(1);
   await page.getByLabel("ไฟล์ที่ผ่านการตรวจชนิดและเป็นของบัญชีนี้").selectOption(txt.id);
   await page.getByRole("button", { name: "แปลงเป็น PDF" }).click();
   await expect(page.getByText("รหัสงาน: stage-txt-42")).toBeVisible();
@@ -163,4 +168,39 @@ test("explicitly gated T09 reuses owned-file conversion and does not fetch URLs"
   await page.getByRole("button", { name: "แปลงเป็น PDF" }).click();
   await expect(page.getByText("รหัสงาน: heic-t09-accepted")).toBeVisible();
   expect(submitted).toEqual([{ file_id: heic.id }]);
+});
+
+
+test("staged Publisher requires the original count and discards it for a different file", async ({ page }) => {
+  test.skip(
+    process.env.PDFHUB_STAGED_TO_PDF_WEB_ENABLED !== "true" ||
+      process.env.PDFHUB_TO_PDF_TOOLS_ENABLED !== "true",
+  );
+  await mockSession(page);
+  const submitted: unknown[] = [];
+  await page.route("**/api/v1/pdf/to-pdf/pub", async (route) => {
+    submitted.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 202,
+      json: { id: "stage-pub-42", operation: "pub-to-pdf", status: "queued", progress: 0 },
+    });
+  });
+  await page.goto("/staged/converters?tool=T21&file=publisher-file-1");
+  const count = page.getByLabel("จำนวนหน้าในไฟล์ Publisher ต้นฉบับ");
+  const submit = page.getByRole("button", { name: "แปลงเป็น PDF" });
+  await expect(count).toBeVisible();
+  await expect(submit).toBeDisabled();
+  for (const invalid of ["0", "3.5", "25"]) {
+    await count.fill(invalid);
+    await expect(submit).toBeDisabled();
+  }
+  await count.fill("3");
+  await expect(submit).toBeEnabled();
+  await page.getByLabel("ไฟล์ที่ผ่านการตรวจชนิดและเป็นของบัญชีนี้").selectOption(anotherPub.id);
+  await expect(count).toHaveValue("");
+  await expect(submit).toBeDisabled();
+  await count.fill("2");
+  await submit.click();
+  await expect(page.getByText("รหัสงาน: stage-pub-42")).toBeVisible();
+  expect(submitted).toEqual([{ file_id: anotherPub.id, expected_pages: 2 }]);
 });
