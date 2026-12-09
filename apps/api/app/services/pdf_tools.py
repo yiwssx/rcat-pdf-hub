@@ -127,7 +127,9 @@ def compress(input_file: Path, output: Path) -> None:
 
 def ocr(input_file: Path, output: Path, languages: str, deskew: bool, rotate_pages: bool) -> None:
     safe_languages = _validated_languages(languages)
-    args = ["ocrmypdf", "--skip-text", "--optimize", "1", "-l", safe_languages]
+    # Keep ordinary OCR searchable without the optional PDF/A conversion.
+    # The separate PDF/A tool explicitly opts in to its archival output.
+    args = ["ocrmypdf", "--skip-text", "--output-type", "pdf", "--optimize", "1", "-l", safe_languages]
     if deskew:
         args.append("--deskew")
     if rotate_pages:
