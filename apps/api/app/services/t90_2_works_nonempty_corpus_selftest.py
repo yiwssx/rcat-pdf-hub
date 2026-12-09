@@ -1,7 +1,7 @@
 """T34 genuine Microsoft Works corpus inspection + true source to nonblank PDF.
 
-Read upstream libwps OSS-Fuzz WPS seed corpus downloaded by a disposable CI
-host, not a private user file. Every archive entry is bounded and written
+Read a verified subset of upstream libwps OSS-Fuzz WPS seeds prepared by a
+disposable CI host, not a private user file. Every archive entry is bounded and written
 as a canonical, non-user-controlled filename in the isolated native container
 with no Internet access and private Gotenberg only.
 
@@ -28,6 +28,8 @@ MAX_MEMBERS = 150
 MAX_ENTRY = 2_000_000
 MAX_TOTAL = 10_000_000
 MAX_CANDIDATES = 42
+LEGACY_CORPUS = "95c919a7506f6be30d90c100df6f5fa29bcf9e75a1bbef7a509de65b42e5aa5a"
+EXACT_ORIGINALS = "b1db5cfeb1d0d04f8e0f0b59534cc62642e97f3d391cc56a0bf96e77b0fa9da1"
 
 
 def source_text(path: Path) -> str:
@@ -52,7 +54,7 @@ def main() -> int:
         if CORPUS.is_symlink() or not CORPUS.is_file() or not 100 < CORPUS.stat().st_size <= MAX_ARCHIVE:
             raise ValueError("Published Works corpus missing or oversized")
         archive_sha = hashlib.sha256(CORPUS.read_bytes()).hexdigest()
-        if archive_sha != "95c919a7506f6be30d90c100df6f5fa29bcf9e75a1bbef7a509de65b42e5aa5a":
+        if archive_sha not in {LEGACY_CORPUS, EXACT_ORIGINALS}:
             raise ValueError("Published Microsoft Works source corpus changed")
         results: list[dict[str, object]] = []
         successes = 0
@@ -118,8 +120,9 @@ def main() -> int:
                     break
         record.update(corpus_sha256=archive_sha, scanned=candidates,
                       readable=readable, converted=successes, cases=results[:MAX_CANDIDATES])
-        if successes < 1:
-            raise ValueError("No independently readable Microsoft Works original produced a verified PDF")
+        required = 4 if archive_sha == EXACT_ORIGINALS else 1
+        if successes < required:
+            raise ValueError(f"Only {successes}/{required} required Works originals produced a verified PDF")
         record["status"] = "PASS"
         record["not_all_works_generations_or_rcat_certification"] = True
     except (BadZipFile, ValueError, OSError, subprocess.TimeoutExpired) as exc:
