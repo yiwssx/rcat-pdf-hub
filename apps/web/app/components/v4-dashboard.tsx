@@ -49,9 +49,19 @@ export function V4Dashboard({
             <h2>เริ่มจากไฟล์ของคุณ</h2>
             <p>เพิ่มไฟล์เพื่อเลือกขั้นตอนการจัดการเอกสารที่เหมาะสม</p>
           </div>
-          <div className="v3Dropzone v4Dropzone" onDragOver={event => { event.preventDefault(); event.currentTarget.classList.add("isDragging"); }}
+          <div
+            className="v3Dropzone v4Dropzone"
+            onDragOver={event => {
+              event.preventDefault();
+              event.currentTarget.classList.toggle("isDragging", !busy);
+            }}
             onDragLeave={event => event.currentTarget.classList.remove("isDragging")}
-            onDrop={event => { event.preventDefault(); event.currentTarget.classList.remove("isDragging"); onFiles(event.dataTransfer.files); }}>
+            onDrop={event => {
+              event.preventDefault();
+              event.currentTarget.classList.remove("isDragging");
+              if (!busy) onFiles(event.dataTransfer.files);
+            }}
+          >
             <input id="files" type="file" multiple disabled={busy} onChange={event => onFiles(event.target.files)}/>
             <label htmlFor="files">
               <span className="v4UploadIcon"><CloudUpload aria-hidden="true" size={32} strokeWidth={1.8}/></span>
