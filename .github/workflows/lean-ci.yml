@@ -62,10 +62,12 @@ jobs:
           set -euo pipefail
           bash -n scripts/*.sh
           python3 -m unittest discover -s scripts/tests -p 'test_dr_drill_port.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_dr_drill_cleanup.py'
           python3 -m unittest discover -s scripts/tests -p 'test_dr_runner_policy.py'
           python3 -m unittest discover -s scripts/tests -p 'test_verify_release_dr_evidence.py'
           python3 -m unittest discover -s scripts/tests -p 'test_one_command_release.py'
           python3 -m unittest discover -s scripts/tests -p 'test_t90_institutional_directory.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_t90_rcat_pilot_acceptance.py'
           python3 -m unittest discover -s scripts/tests -p 'test_migrate_site_caddy.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_oci.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_runtime.py'
