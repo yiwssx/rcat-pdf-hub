@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 from io import BytesIO
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -211,6 +212,7 @@ def _session(actor: str, scopes: list[str]) -> str:
 @pytest.mark.parametrize("operation,extension,mime", [
     ("txt-to-pdf", ".txt", "text/plain"),
     ("csv-to-pdf", ".csv", "text/csv"),
+    ("pub-to-pdf", ".pub", "application/x-mspublisher"),
     ("md-to-pdf", ".md", "text/markdown"),
     ("epub-to-pdf", ".epub", "application/epub+zip"),
     ("fb2-to-pdf", ".fb2", "application/x-fictionbook+xml"),
@@ -251,21 +253,33 @@ def test_flagged_api_requires_owner_scope_mime_then_enqueues(
     app.include_router(to_pdf.router)
     client = TestClient(app)
     endpoint = "/api/v1/pdf/to-pdf/" + operation.removesuffix("-to-pdf")
+    is_publisher = operation == "pub-to-pdf"
+    def job_input(file_id):
+        return {"file_id": file_id, "expected_pages": 3} if is_publisher else {"file_id": file_id}
+
     client.cookies.set("pdfhub_session", _session(actor, ["jobs:read"]))
-    assert client.post(endpoint, json={"file_id": ids[0]}).status_code == 403
-    expected_scope = ("pdf:convert" if operation in {"txt-to-pdf", "csv-to-pdf", "md-to-pdf", "epub-to-pdf", "fb2-to-pdf", "svg-to-pdf"}
+    assert client.post(endpoint, json=job_input(ids[0])).status_code == 403
+    expected_scope = ("pdf:convert" if operation in {"txt-to-pdf", "csv-to-pdf", "md-to-pdf", "epub-to-pdf", "fb2-to-pdf", "svg-to-pdf", "pub-to-pdf"}
                       else "pdf:image-to-pdf")
     if expected_scope != "pdf:convert":
         client.cookies.set("pdfhub_session", _session(actor, ["pdf:convert"]))
-        assert client.post(endpoint, json={"file_id": ids[0]}).status_code == 403
+        assert client.post(endpoint, json=job_input(ids[0])).status_code == 403
     client.cookies.set("pdfhub_session", _session(actor, [expected_scope]))
-    assert client.post(endpoint, json={"file_id": ids[1]}).status_code == 415
-    assert client.post(endpoint, json={"file_id": ids[2]}).status_code == 403
+    assert client.post(endpoint, json=job_input(ids[1])).status_code == 415
+    assert client.post(endpoint, json=job_input(ids[2])).status_code == 403
     assert client.post(endpoint, json={"file_id": ids[0], "url": "http://127.0.0.1"}).status_code == 422
+    if is_publisher:
+        assert client.post(endpoint, json={"file_id": ids[0]}).status_code == 422
+        for invalid in ("3", True, 3.0, 0, 25):
+            bad_request = {"file_id": ids[0], "expected_pages": invalid}
+            assert client.post(endpoint, json=bad_request).status_code == 422
     assert calls == []
-    good = client.post(endpoint, json={"file_id": ids[0]})
+    good = client.post(endpoint, json=job_input(ids[0]))
     assert good.status_code == 202, good.text
     assert good.json()["operation"] == operation
     assert calls == [(operation, good.json()["id"])]
+    if is_publisher:
+        with SessionLocal() as db:
+            assert json.loads(db.get(legacy_pdf.JobRecord, good.json()["id"]).params_json) == {"expected_pages": 3}
     monkeypatch.setattr(get_settings(), "to_pdf_tools_enabled", False)
-    assert client.post(endpoint, json={"file_id": ids[0]}).status_code == 404
+    assert client.post(endpoint, json=job_input(ids[0])).status_code == 404

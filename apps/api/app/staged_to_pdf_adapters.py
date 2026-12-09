@@ -117,7 +117,9 @@ def execute_staged_to_pdf_operation(
 ) -> None:
     if not get_settings().to_pdf_tools_enabled:
         raise RuntimeError("Staged T90-2 tools are disabled")
-    if operation not in STAGED_TO_PDF_OPERATIONS or len(inputs) != 1 or params:
+    allowed_params = {"expected_pages"} if operation == "pub-to-pdf" else set()
+    if (operation not in STAGED_TO_PDF_OPERATIONS or len(inputs) != 1
+            or not isinstance(params, dict) or set(params) != allowed_params):
         raise ValueError("Unknown staged conversion, input count or parameters")
     checked_source(operation, inputs[0], name=original_name, mime=content_type)
     if operation == "txt-to-pdf":
@@ -162,7 +164,9 @@ def execute_staged_to_pdf_operation(
         )
     elif operation in OFFICE_TO_PDF_OPERATIONS:
         to_pdf_engine.office_document_to_pdf(
-            inputs[0], output, original_suffix=Path(original_name).suffix.lower()
+            inputs[0], output, original_suffix=Path(original_name).suffix.lower(),
+            **({"publisher_expected_pages": params["expected_pages"]}
+               if operation == "pub-to-pdf" else {}),
         )
     else:
         to_pdf_engine.image_frames_to_pdf(

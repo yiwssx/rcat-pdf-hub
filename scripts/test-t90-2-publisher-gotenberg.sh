@@ -165,3 +165,65 @@ PY
 test "$(sha256sum "$poi_source" | cut -d' ' -f1)" = "$poi_before"
 printf 'T21_PUBLISHER_POI_EVIDENCE source_sha256=%s output_sha256=%s pages=2 source_reference=Apache-POI-Sample.txt page2_text_preserved=true both_pages_nonblank=true immutable_source=true\n' \
   "$poi_before" "$(sha256sum "$work/apache-poi.pdf" | cut -d' ' -f1)"
+
+# Publisher-authored fixture with independently exported original page data.
+# FuncularLabs/pubsmith (MIT), exact public source and companion truth.
+pubsmith_commit="0ccdf27fc3f381f0897515e226ea485165c699b2"
+pubsmith_base="https://raw.githubusercontent.com/FuncularLabs/pubsmith/$pubsmith_commit/tests/fixtures/pub"
+three="$work/pages__three-rect-p3.pub"
+truth="$work/publisher-original-pages.json"
+for pair in "pages__three-rect-p3.pub:$three" "truth/pages__three-rect-p3.json:$truth"; do
+  curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+    --proto '=https' --proto-redir '=https' "$pubsmith_base/${pair%%:*}" -o "${pair#*:}"
+done
+three_sha="3c15cd70034b50a63831a2d248acc9d06621f241c494439d8a07a233e5556459"
+printf '%s  %s\n' "$three_sha" "$three" | sha256sum -c
+printf '%s  %s\n' 6ae699251f122eb9a033bf45d7831196baf5b5c3da6e2fee5e0bda151f43e731 "$truth" | sha256sum -c
+expected="$(python3 - "$truth" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    pages = json.load(source)["pages"]
+assert len(pages) == 3 and [bool(p["elements"]) for p in pages] == [True, False, True]
+print(len(pages))
+PY
+)"
+three_pdf="$work/publisher-three-original.pdf"
+curl --fail --silent --show-error --max-time 100 \
+  -F "files=@$three;filename=document.pub;type=application/octet-stream" \
+  "http://127.0.0.1:$port/forms/libreoffice/convert" > "$three_pdf"
+test "$(sha256sum "$three" | cut -d' ' -f1)" = "$three_sha"
+actual="$(LC_ALL=C pdfinfo "$three_pdf" | awk '/^Pages:/ {print $2}')"
+test "$actual" = 2 || test "$actual" = 3
+printf 'T21_PINNED_NATIVE_GOTENBERG original_pages=%s output_pages=%s source_sha256=%s output_sha256=%s\n' \
+  "$expected" "$actual" "$three_sha" "$(sha256sum "$three_pdf" | cut -d' ' -f1)"
+
+# Lean CI reuses its canonical API image when the PR also builds the backend;
+# this tests both real converter outputs against the actual application guard.
+api_qa_image="rcat-pdf-hub-api-lean:ci"
+if docker image inspect "$api_qa_image" >/dev/null 2>&1; then
+  proof="$(mktemp -d "$work/t21-api-proof.XXXXXXXX")"
+  chmod 0755 "$proof"
+  install -m 0644 "$three" "$three_pdf" "$work/apache-poi.pdf" "$proof/"
+  docker run --rm -i --network none -e PYTHONPATH=/repo/apps/api \
+    -v "$repo_root:/repo:ro" -v "$proof:/evidence:ro" "$api_qa_image" \
+    python - "$expected" "$actual" <<'PY'
+from pathlib import Path
+import sys
+from app.services.to_pdf_publisher import validate_publisher_ole, validate_publisher_pdf_pages
+
+root = Path("/evidence")
+expected, actual = map(int, sys.argv[1:])
+validate_publisher_ole(root / "pages__three-rect-p3.pub")
+assert validate_publisher_pdf_pages((root / "apache-poi.pdf").read_bytes(), expected_pages=2) == (1, 2)
+try:
+    validate_publisher_pdf_pages((root / "publisher-three-original.pdf").read_bytes(), expected_pages=expected)
+except ValueError as exc:
+    required = "expected 3, received 2" if actual == 2 else "page 2 rendered blank"
+    assert required in str(exc), str(exc)
+    print(f"T21_GUARD_RESULT positive_control=PASS unsafe_output=REJECTED reason={exc}")
+else:
+    raise SystemExit("T21 delivered output that did not preserve the supported source subset")
+PY
+else
+  echo "T21_GUARD_RESULT skipped: API image not built for this run; native converter evidence above"
+fi

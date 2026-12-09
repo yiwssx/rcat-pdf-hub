@@ -108,7 +108,7 @@ def test_publisher_static_route_and_staged_job_flow(monkeypatch, tmp_path):
     monkeypatch.setattr(to_pdf_engine.httpx, "Client", Client)
     result = tmp_path / "generated.pdf"
     execute_staged_to_pdf_operation(
-        "pub-to-pdf", [source], result, {},
+        "pub-to-pdf", [source], result, {"expected_pages": 1},
         original_name=source.name, content_type=mime,
     )
     assert len(PdfReader(str(result), strict=True).pages) == 1
@@ -119,7 +119,7 @@ def test_publisher_static_route_and_staged_job_flow(monkeypatch, tmp_path):
         checked_source("pub-to-pdf", source, name=source.name, mime="application/msword")
     with pytest.raises(ValueError, match="differ"):
         execute_staged_to_pdf_operation(
-            "pub-to-pdf", [source], source, {},
+            "pub-to-pdf", [source], source, {"expected_pages": 1},
             original_name=source.name, content_type=mime,
         )
 
@@ -206,14 +206,21 @@ def _publisher_output(*, second_page_blank: bool):
 
 def test_t21_rejects_silent_blank_second_page_and_accepts_ink_on_both():
     with pytest.raises(ValueError, match="page 2 rendered blank"):
-        validate_publisher_pdf_pages(_publisher_output(second_page_blank=True))
+        validate_publisher_pdf_pages(_publisher_output(second_page_blank=True), expected_pages=2)
     assert validate_publisher_pdf_pages(
-        _publisher_output(second_page_blank=False)
+        _publisher_output(second_page_blank=False), expected_pages=2
     ) == (1, 2)
-    assert validate_publisher_pdf_pages(_pdf()) == (1,)
+    assert validate_publisher_pdf_pages(_pdf(), expected_pages=1) == (1,)
 
 
-def test_t21_disallows_blank_publisher_artifact_before_worker_delivery(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("blank", "expected", "message"), [
+    (True, 2, "page 2 rendered blank"),
+    (False, 3, "expected 3, received 2"),
+    (False, 1, "expected 1, received 2"),
+])
+def test_t21_rejects_incomplete_publisher_artifact_before_worker_delivery(
+    monkeypatch, tmp_path, blank, expected, message,
+):
     monkeypatch.setattr(get_settings(), "to_pdf_tools_enabled", True)
     source = tmp_path / "source.pub"
     source.write_bytes(_small_structural_cfb())
@@ -221,7 +228,7 @@ def test_t21_disallows_blank_publisher_artifact_before_worker_delivery(monkeypat
     before = hashlib.sha256(source.read_bytes()).digest()
 
     class Response:
-        content = _publisher_output(second_page_blank=True)
+        content = _publisher_output(second_page_blank=blank)
         def raise_for_status(self): return None
 
     class Client:
@@ -231,10 +238,33 @@ def test_t21_disallows_blank_publisher_artifact_before_worker_delivery(monkeypat
         def post(self, *args, **kwargs): return Response()
 
     monkeypatch.setattr(to_pdf_engine.httpx, "Client", Client)
-    with pytest.raises(ValueError, match="page 2 rendered blank"):
+    with pytest.raises(ValueError, match=message):
         execute_staged_to_pdf_operation(
-            "pub-to-pdf", [source], output, {}, original_name=source.name,
+            "pub-to-pdf", [source], output, {"expected_pages": expected}, original_name=source.name,
             content_type="application/x-mspublisher",
         )
     assert not output.exists()
     assert hashlib.sha256(source.read_bytes()).digest() == before
+
+
+@pytest.mark.parametrize("params", [{}, {"expected_pages": None}, {"expected_pages": False},
+    {"expected_pages": "2"}, {"expected_pages": 2.0}, {"expected_pages": 0},
+    {"expected_pages": 25}, {"expected_pages": 2, "unknown": 1}])
+def test_t21_requires_bounded_original_page_count_before_contacting_converter(
+    monkeypatch, tmp_path, params,
+):
+    monkeypatch.setattr(get_settings(), "to_pdf_tools_enabled", True)
+    source = tmp_path / "source.pub"
+    source.write_bytes(_small_structural_cfb())
+    output = tmp_path / "out.pdf"
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Publisher without a valid original page count reached the converter")
+
+    monkeypatch.setattr(to_pdf_engine.httpx, "Client", unexpected)
+    with pytest.raises(ValueError, match="page count|parameters"):
+        execute_staged_to_pdf_operation(
+            "pub-to-pdf", [source], output, params, original_name=source.name,
+            content_type="application/x-mspublisher",
+        )
+    assert not output.exists()

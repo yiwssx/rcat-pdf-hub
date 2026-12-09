@@ -150,7 +150,7 @@ export const STAGED_TO_PDF_FORMATS: readonly StagedToPdfFormat[] = [
   },
   {
     id: "T21", title: "PUB", withheld: false,
-    limit: "limited v3 OLE Publisher via LibreOffice; genuine two-page text and ink proof for Apache POI sample; unsupported layouts and fonts may fail",
+    limit: "limited v3 OLE Publisher via LibreOffice; verify the entered original page count and reject blank output; exact layout and fonts are not guaranteed",
     variants: [
       { operation: "pub-to-pdf", route: "pub", mime: "application/x-mspublisher", suffixes: [".pub"] },
     ],

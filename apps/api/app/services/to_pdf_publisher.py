@@ -102,8 +102,18 @@ def validate_publisher_ole(source: Path) -> tuple[str, ...]:
 
 
 
-def validate_publisher_pdf_pages(pdf: bytes) -> tuple[int, ...]:
-    """Fail closed for any visually blank Publisher output page.
+def checked_publisher_page_count(value: object) -> int:
+    # Explicit source count is required; the bounded OLE preflight does not
+    # infer pagination, and authentic Publisher files can omit page metadata.
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 24:
+        raise ValueError("Publisher original page count must be an integer from 1 to 24")
+    return value
+
+
+def validate_publisher_pdf_pages(
+    pdf: bytes, *, expected_pages: int | None
+) -> tuple[int, ...]:
+    """Fail closed for missing/extra pages or any visually blank output page.
 
     LibreOffice's Publisher import can produce formally valid, rasterizable
     pages with no content. Unlike the shared converter's any-page ink test,
@@ -111,6 +121,7 @@ def validate_publisher_pdf_pages(pdf: bytes) -> tuple[int, ...]:
     Intentionally blank original pages are outside the accepted subset.
     This does NOT establish geometry, text, font or original-page fidelity.
     """
+    expected = checked_publisher_page_count(expected_pages)
     import pypdfium2 as pdfium
 
     if not isinstance(pdf, bytes) or not pdf.startswith(b"%PDF-") or len(pdf) > 40 * 1024 * 1024:
@@ -119,8 +130,10 @@ def validate_publisher_pdf_pages(pdf: bytes) -> tuple[int, ...]:
         document = pdfium.PdfDocument(pdf)
         try:
             count = len(document)
-            if not 1 <= count <= 24:
-                raise ValueError("Publisher PDF page count exceeds bounded subset")
+            if count != expected:
+                raise ValueError(
+                    f"Publisher PDF page count mismatch: expected {expected}, received {count}"
+                )
             visible = []
             for index in range(count):
                 page = document[index]

@@ -61,7 +61,10 @@ def classify(paths: list[str], *, force_all: bool = False) -> dict[str, bool]:
             selected["frontend"] = True
             if path.startswith(WEB_REGRESSION_PATHS):
                 selected["web_regression"] = True
-        elif path.startswith("ops/gotenberg/"):
+        elif path.startswith("ops/gotenberg/") or path in {
+            "scripts/test-t90-2-thai-gotenberg.sh",
+            "scripts/test-t90-2-publisher-gotenberg.sh",
+        }:
             selected["ops"] = True
             selected["gotenberg"] = True
         elif path == "ops/translation/verify-real-model-mac.sh":
