@@ -373,3 +373,49 @@ test("Office upload DNS failure stays on intake with a visible explanation, then
   await expect(page.locator("#workspace-target")).toContainText("document.docx");
   expect(uploadAttempts).toBe(2);
 });
+
+test("dashboard waits for an upload before accepting another drop", async ({ page }) => {
+  let uploadAttempts = 0;
+  let releaseFirstUpload!: () => void;
+  const firstUploadHeld = new Promise<void>((resolve) => { releaseFirstUpload = resolve; });
+  await page.route("**/api/v1/files", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    uploadAttempts += 1;
+    if (uploadAttempts === 1) await firstUploadHeld;
+    return route.fulfill({ status: 503, json: { detail: "Synthetic upload retry fixture" } });
+  });
+
+  await page.goto("/");
+  const input = page.locator("#files");
+  const dropzone = page.locator(".v4Dashboard .v4Dropzone");
+  const dragFile = async (type: "dragover" | "drop") => {
+    return dropzone.evaluate((element, eventType) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["fixture"], "second.pdf", { type: "application/pdf" }));
+      const event = new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer });
+      element.dispatchEvent(event);
+      return event.defaultPrevented;
+    }, type);
+  };
+
+  try {
+    await input.setInputFiles({ name: "first.pdf", mimeType: "application/pdf", buffer: Buffer.from("fixture") });
+    await expect.poll(() => uploadAttempts).toBe(1);
+    await expect(input).toBeDisabled();
+    expect(await dragFile("dragover")).toBe(true);
+    const wasHighlighted = await dropzone.evaluate((element) => element.classList.contains("isDragging"));
+    expect(await dragFile("drop")).toBe(true);
+    expect(wasHighlighted).toBe(false);
+    await expect(dropzone).not.toHaveClass(/isDragging/);
+  } finally {
+    releaseFirstUpload();
+  }
+
+  await expect(input).toBeEnabled();
+  expect(uploadAttempts).toBe(1);
+  expect(await dragFile("dragover")).toBe(true);
+  await expect(dropzone).toHaveClass(/isDragging/);
+  expect(await dragFile("drop")).toBe(true);
+  await expect.poll(() => uploadAttempts).toBe(2);
+  await expect(dropzone).not.toHaveClass(/isDragging/);
+});
