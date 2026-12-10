@@ -9,6 +9,8 @@ on:
       - 'apps/web/app/globals.css'
       - 'apps/web/app/app-v3.css'
       - 'apps/web/app/components/v3-ui.tsx'
+      # Reviewed recovery #432 triggers on this file, but still needs owner, base and PR-tree enrollment.
+      - 'scripts/pdfhub-web-exact-projection.py'
 
 permissions:
   contents: read

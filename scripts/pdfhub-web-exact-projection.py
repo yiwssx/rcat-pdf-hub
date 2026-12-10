@@ -15,6 +15,16 @@ REVIEW_BASE = "d906dc83a6b2f6d0899abfd0d07fef98160d39ed"
 REVIEW_BASE_WEB = "4b25df2066462e84668bbe828dd357e213f9195c"
 REVIEW_SOURCE = "89230099ebb44bcc46b8cda9ae91539936d408cf"
 REVIEW_SOURCE_WEB = "6d6db3e16445881f1d37db1767fc75102d04c900"
+# First failed, owner-reviewed Web product push and its accepted bridge.
+RECOVERY_BASE = "d3e4a0e0568cc37f90e560bf88921e7e1a28090d"
+RECOVERY_ORIGINAL_BRIDGE = "4bd683c8c45af8646101e1e4e35a24169f677c8c"
+RECOVERY_TOOLING = frozenset((
+    b".github/workflows/manual-signed-source-inputs.yml",
+    b"scripts/pdfhub-stage-web-candidate.sh",
+    b"scripts/pdfhub-web-exact-projection.py",
+    b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/tests/test_pdfhub_web_exact_projection.py",
+))
 REVIEW_REMOTE = "https://github.com/yiwssx/rcat-pdf-hub.git"
 REVIEW_REF = "refs/pull/430/head"
 DIFF = (
@@ -93,6 +103,23 @@ def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
 
     def delta(base, source):
         return read_git("diff", "--no-renames", "--name-status", "-z", base, source, "--")
+
+    if bridge == RECOVERY_BASE:
+        # Re-prove the already reviewed product, not just the equality of its
+        # current Web tree. The new push may repair only fixed signing tooling.
+        check(bridge, RECOVERY_ORIGINAL_BRIDGE, expected_source=RECOVERY_BASE,
+              expected_bridge=RECOVERY_ORIGINAL_BRIDGE, read_git=read_git,
+              fetch_review=fetch_review)
+        parent(candidate, bridge)
+        raw = delta(bridge, candidate)
+        parts = raw.rstrip(b"\0").split(b"\0")
+        require(raw.endswith(b"\0") and len(parts) == 2 * len(RECOVERY_TOOLING)
+                and all(status == b"M" for status in parts[::2])
+                and set(parts[1::2]) == RECOVERY_TOOLING,
+                "recovery contains changes outside fixed PDF signing tooling")
+        require(tree(bridge) == tree(candidate) == REVIEW_SOURCE_WEB.encode("ascii"),
+                "recovery changed Web product tree")
+        return REVIEW_SOURCE_WEB
 
     read_git("merge-base", "--is-ancestor", BASELINE, REVIEW_BASE)
     require(read_git("rev-list", "--count", BASELINE + ".." + REVIEW_BASE).strip() == b"40",

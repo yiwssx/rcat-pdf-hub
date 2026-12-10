@@ -51,6 +51,8 @@ REPOSITORY = "yiwssx/rcat-pdf-hub"
 REPOSITORY_ID = 1343419944
 OWNER_ID = 48784420
 REVIEWED_PR = 430
+RECOVERY_PR = 432
+RECOVERY_BASE = "d3e4a0e0568cc37f90e560bf88921e7e1a28090d"
 OID = re.compile(r"[0-9a-f]{40}")
 
 
@@ -73,14 +75,14 @@ def api_get(path):
     return json.loads(data)
 
 
-def reviewed_merge(env, source, start, now, git, api):
+def reviewed_merge(env, source, start, now, git, api, *, number=REVIEWED_PR):
     approved_head = env.get("PILOT_PR_HEAD", "")
     approved_tree = env.get("PILOT_PR_TREE", "")
     need(OID.fullmatch(approved_head) and OID.fullmatch(approved_tree)
          and all(x != "0" * 40 for x in (approved_head, approved_tree))
          and not env.get("PILOT_EXACT_SOURCE", "") and api is not None)
-    pr = api("/pulls/" + str(REVIEWED_PR))
-    need(pr.get("number") == REVIEWED_PR and pr.get("state") == "closed"
+    pr = api("/pulls/" + str(number))
+    need(pr.get("number") == number and pr.get("state") == "closed"
          and pr.get("merged") is True and pr.get("draft") is False
          and pr.get("merge_commit_sha") == source
          and (pr.get("merged_by") or {}).get("id") == OWNER_ID
@@ -149,10 +151,12 @@ def validate(env, event, git, now, api=None):
          [source.encode("ascii"), base.encode("ascii")])
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
     if any(env.get(k, "") for k in ("PILOT_PR_HEAD", "PILOT_PR_TREE")):
-        reviewed_merge(env, source, start, now, git, api)
+        reviewed_merge(env, source, start, now, git, api,
+                       number=RECOVERY_PR if base == RECOVERY_BASE else REVIEWED_PR)
         exact_projection(source, base, source, git)
         return "merged-pr"
     if approved_source:
+        need(base != RECOVERY_BASE)  # Recovery must prove the reviewed PR, never exact-SHA-only.
         exact_projection(source, base, approved_source, git)
         return "exact-source"
     need(git("diff", "--no-renames", "--name-status", "-z", base, source) ==
