@@ -174,6 +174,26 @@ test("provides visible keyboard focus and honors reduced motion", async ({ page 
   await expect(page.locator(".v3JobDrawer")).toHaveCSS("animation-name", "none");
 });
 
+test("keeps recent-job drawer keyboard focus inside and restores it on Escape", async ({ page }) => {
+  await page.goto("/");
+
+  const trigger = page.getByRole("button", { name: "งานล่าสุด", exact: true });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+
+  const drawer = page.getByRole("dialog", { name: "งานล่าสุด" });
+  const close = drawer.getByRole("button", { name: "ปิดรายการงานล่าสุด" });
+  await expect(close).toBeFocused();
+
+  // The native modal prevents even programmatic focus behind its backdrop.
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>(".v4TopButton.v3JobsButton")?.focus());
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test("keeps the paged file-library controls usable on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/files");
