@@ -41,7 +41,7 @@ class PublisherTests(unittest.TestCase):
         raise AssertionError(args)
 
     def check(self):
-        guard.validate(self.env, self.event, self.git, NOW)
+        return guard.validate(self.env, self.event, self.git, NOW)
 
     def test_refuses_other_css_and_out_of_range_token(self):
         old = b'  --radius-lg: 22px;\n'
@@ -50,13 +50,13 @@ class PublisherTests(unittest.TestCase):
                 guard.validate_delta(old, new)
 
     def test_exact_pilot(self):
-        self.check()
+        self.assertEqual(self.check(), "legacy-radius")
 
     def test_exact_mode_keeps_legacy_owner_and_window_gates(self):
         from unittest.mock import patch
         self.env["PILOT_EXACT_SOURCE"] = SOURCE
         with patch.object(guard, "exact_projection") as projection:
-            self.check()
+            self.assertEqual(self.check(), "exact-source")
             projection.assert_called_once_with(SOURCE, BASE, SOURCE, self.git)
             projection.reset_mock()
             self.env["GITHUB_ACTOR_ID"] = "1"

@@ -154,7 +154,7 @@ def validate(env, event, git, now, api=None):
         return "merged-pr"
     if approved_source:
         exact_projection(source, base, approved_source, git)
-        return
+        return "exact-source"
     need(git("diff", "--no-renames", "--name-status", "-z", base, source) ==
          b"M\0" + PATH + b"\0")
     for sha in (base, source):
@@ -162,6 +162,7 @@ def validate(env, event, git, now, api=None):
         need(re.fullmatch(rb"100644 blob [0-9a-f]{40}\t"+re.escape(PATH)+rb"\n", tree))
     validate_delta(git("show", base+":"+PATH.decode("ascii")),
                    git("show", source+":"+PATH.decode("ascii")))
+    return "legacy-radius"
 
 
 def main():
