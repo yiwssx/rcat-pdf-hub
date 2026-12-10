@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Offline HDA-08 Web projection check. This is not an authorization gate.
+
+Existing publisher, discovery and private builder do not call this module.
+It cannot enroll, check live authorization, sign, build, install or deploy.
+"""
+import argparse
+import re
+import subprocess
+
+BASELINE = "62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56"
+BASELINE_WEB = "8525e1578f6910323f5e7c706856c2d57dadf4b0"
+REVIEW_BASE = "d906dc83a6b2f6d0899abfd0d07fef98160d39ed"
+REVIEW_BASE_WEB = "4b25df2066462e84668bbe828dd357e213f9195c"
+REVIEW_SOURCE = "89230099ebb44bcc46b8cda9ae91539936d408cf"
+REVIEW_SOURCE_WEB = "6d6db3e16445881f1d37db1767fc75102d04c900"
+DIFF = (
+    b"M\0apps/web/app/app-v3.css\0"
+    b"M\0apps/web/app/components/v3-ui.tsx\0"
+    b"M\0apps/web/tests/e2e/pdf-hub.smoke.spec.ts\0"
+    b"M\0apps/web/tests/e2e/pdf-hub.ui-regression.spec.ts\0"
+)
+TOOLING = frozenset((
+    b".github/workflows/manual-signed-source-inputs.yml",
+    b"scripts/pdfhub-stage-web-candidate.sh",
+    b"scripts/pdfhub-web-discover.py",
+    b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/pdfhub-web-exact-projection.py",
+    b"scripts/tests/test_pdfhub_web_exact_projection.py",
+))
+
+
+def require(condition, label):
+    if not condition:
+        raise ValueError(label)
+
+
+def git(*args):
+    return subprocess.run(["git", "--no-replace-objects", *args], check=True,
+                          stdout=subprocess.PIPE, timeout=20).stdout
+
+
+def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git):
+    """Compare externally pinned full SHA pair with exact historical projections.
+
+    'expected_*' are caller inputs for offline comparison, not trusted
+    authorization. A future caller must authenticate them independently and
+    require matching live main push/CI/attestation and installed receipt.
+    """
+    for sha in (candidate, bridge, expected_source, expected_bridge):
+        require(isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha),
+                "full immutable object IDs required")
+    require((candidate, bridge) == (expected_source, expected_bridge) and candidate != bridge,
+            "candidate does not match external comparison pins")
+
+    def tree(sha):
+        return read_git("rev-parse", "--verify", sha + ":apps/web").strip()
+
+    def parent(child, expected):
+        require(read_git("rev-list", "--parents", "-n", "1", child).split()
+                == [child.encode("ascii"), expected.encode("ascii")],
+                "source is not a single direct child of the pinned bridge")
+
+    def delta(base, source):
+        return read_git("diff", "--no-renames", "--name-status", "-z", base, source, "--")
+
+    read_git("merge-base", "--is-ancestor", BASELINE, REVIEW_BASE)
+    require(read_git("rev-list", "--count", BASELINE + ".." + REVIEW_BASE).strip() == b"40",
+            "historical lineage differs")
+    parent(REVIEW_SOURCE, REVIEW_BASE)
+    require(tree(BASELINE) == BASELINE_WEB.encode("ascii")
+            and tree(REVIEW_BASE) == REVIEW_BASE_WEB.encode("ascii")
+            and tree(REVIEW_SOURCE) == REVIEW_SOURCE_WEB.encode("ascii")
+            and delta(REVIEW_BASE, REVIEW_SOURCE) == DIFF,
+            "reviewed historical projection differs")
+
+    read_git("merge-base", "--is-ancestor", REVIEW_BASE, bridge)
+    raw = delta(REVIEW_BASE, bridge)
+    if raw:
+        fields = raw.rstrip(b"\0").split(b"\0")
+        require(raw.endswith(b"\0") and len(fields) % 2 == 0
+                and len(set(fields[1::2])) * 2 == len(fields)
+                and all(s in (b"M", b"A") for s in fields[::2])
+                and set(fields[1::2]) <= TOOLING,
+                "intermediate changes outside reviewed Web tooling")
+    parent(candidate, bridge)
+    require(tree(bridge) == REVIEW_BASE_WEB.encode("ascii")
+            and tree(candidate) == REVIEW_SOURCE_WEB.encode("ascii")
+            and delta(bridge, candidate) == DIFF,
+            "candidate does not have exactly the reviewed Web delta")
+    return REVIEW_SOURCE_WEB
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("candidate")
+    parser.add_argument("bridge")
+    parser.add_argument("--expected-source", required=True)
+    parser.add_argument("--expected-bridge", required=True)
+    args = parser.parse_args()
+    try:
+        web = check(args.candidate, args.bridge,
+                    expected_source=args.expected_source, expected_bridge=args.expected_bridge)
+    except (ValueError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"PDFHUB_WEB_EXACT_PROJECTION=REFUSED: {exc}\n")
+    print(f"PDFHUB_WEB_EXACT_PROJECTION=PASS WEB_TREE={web} AUTHORITY=NONE")
+
+
+if __name__ == "__main__":
+    main()
