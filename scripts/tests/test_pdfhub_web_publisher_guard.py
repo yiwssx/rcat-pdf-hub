@@ -151,5 +151,30 @@ class SquashProofTests(unittest.TestCase):
             self.assertFalse(guard.required_push_ci(SOURCE,None))
 
 
+    def test_publisher_requires_one_completed_web_smoke_for_ci_recovery(self):
+        repo = {"id": guard.REPOSITORY_ID}
+        row = dict(head_sha=SOURCE, head_branch="main", event="push", workflow_id=411221516,
+                   id=1, run_attempt=1, repository=repo, head_repository=repo,
+                   status="completed", conclusion="success")
+        job = dict(name="ci/required", run_id=1, head_sha=SOURCE, status="completed",
+                   conclusion="success", steps=[])
+        def api(path):
+            if "/workflows/" in path:
+                return {"total_count":1, "workflow_runs":[row]}
+            return {"total_count":1, "jobs":[job]}
+        def prove():
+            return guard.required_workflow_ci(SOURCE, api, 411221516, {"ci/required"},
+                                              require_web_smoke=True)
+        for result in ("skipped", "failure", None):
+            job["steps"] = [{"name":guard.WEB_SMOKE, "status":"completed", "conclusion":result}]
+            with self.subTest(result=result), self.assertRaises(ValueError):
+                prove()
+        job["steps"][0]["conclusion"] = "success"
+        self.assertTrue(prove())
+        job["steps"] *= 2
+        with self.assertRaises(ValueError):
+            prove()
+
+
 if __name__ == "__main__":
     unittest.main()

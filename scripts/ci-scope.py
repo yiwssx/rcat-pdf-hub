@@ -61,6 +61,14 @@ def classify(paths: list[str], *, force_all: bool = False) -> dict[str, bool]:
             selected["frontend"] = True
             if path.startswith(WEB_REGRESSION_PATHS):
                 selected["web_regression"] = True
+        elif path in {
+            "scripts/pdfhub-web-exact-projection.py",
+            "scripts/pdfhub-web-publisher-guard.py",
+        }:
+            # A verification-only Web publication recovery still needs the
+            # real Web build/smoke on the same main SHA as its attestation.
+            selected["ops"] = True
+            selected["frontend"] = True
         elif path.startswith("ops/gotenberg/") or path in {
             "scripts/test-t90-2-thai-gotenberg.sh",
             "scripts/test-t90-2-publisher-gotenberg.sh",

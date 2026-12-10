@@ -47,6 +47,17 @@ TOOLING = frozenset((
 ))
 
 
+CI_RECOVERY_BASE = "b0b07fb55cb1e09c16e7b18b1610e4cb455af87c"
+CI_RECOVERY_BASE_TREE = "f8d647910036415e980b36e2a3be6f16409debe5"
+CI_RECOVERY_TOOLING = frozenset((
+    b"scripts/pdfhub-web-exact-projection.py",
+    b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/ci-scope.py",
+    b"scripts/tests/test_ci_scope.py",
+    b"scripts/tests/test_pdfhub_web_publisher_guard.py",
+))
+
+
 def require(condition, label):
     if not condition:
         raise ValueError(label)
@@ -103,6 +114,24 @@ def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
 
     def delta(base, source):
         return read_git("diff", "--no-renames", "--name-status", "-z", base, source, "--")
+
+    if bridge == CI_RECOVERY_BASE:
+        # Earlier recovery already bound the product tree, but its Lean CI
+        # omitted the required Web smoke. This repair is verification-only.
+        require(read_git("rev-parse", bridge + "^{tree}").strip()
+                == CI_RECOVERY_BASE_TREE.encode("ascii"), "earlier recovery tree differs")
+        check(bridge, RECOVERY_BASE, expected_source=CI_RECOVERY_BASE,
+              expected_bridge=RECOVERY_BASE, read_git=read_git, fetch_review=fetch_review)
+        parent(candidate, bridge)
+        raw = delta(bridge, candidate)
+        parts = raw.rstrip(b"\0").split(b"\0")
+        require(raw.endswith(b"\0") and len(parts) == 2 * len(CI_RECOVERY_TOOLING)
+                and all(status == b"M" for status in parts[::2])
+                and set(parts[1::2]) == CI_RECOVERY_TOOLING,
+                "CI recovery contains changes outside fixed verification tooling")
+        require(tree(bridge) == tree(candidate) == REVIEW_SOURCE_WEB.encode("ascii"),
+                "CI recovery changed Web product tree")
+        return REVIEW_SOURCE_WEB
 
     if bridge == RECOVERY_BASE:
         # Re-prove the already reviewed product, not just the equality of its
