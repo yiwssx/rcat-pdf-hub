@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePathname } from "next/navigation";
 import { LayoutGrid, List } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AuthMe, FileLibraryKind, FileLibraryOrder, FileLibraryPage, FileLibrarySort, Job, queryFileLibrary, UploadedFile } from "../../lib/api";
 import { BrandGlyph, ToolIcon, ToolIconName } from "./tool-icons";
 import { TaskJourneyNav, type TaskJourneyStage, type ToolFlowKind } from "./task-journey";
@@ -567,11 +567,37 @@ export function JobDrawer({
   onRetry: (jobId: string) => void;
   onClear: () => void;
 }) {
-  if (!open) return null;
+  const drawer = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const heading = useId();
+
+  useLayoutEffect(() => {
+    const dialog = drawer.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+      closeButton.current?.focus();
+    } else if (!open && dialog.open) {
+      dialog.close(); // Restores focus to the element that opened the drawer.
+    }
+  }, [open]);
+
   return (
-    <div className="v3DrawerLayer" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
-      <aside className="v3JobDrawer" aria-label="งานล่าสุด">
-        <header><div><span className="v3Kicker">RECENT JOBS</span><h2>งานล่าสุด</h2></div><div className="v3JobHeaderActions">{jobs.some((job) => ["completed", "failed", "cancelled"].includes(job.status)) && <button type="button" className="clear" onClick={onClear}>ล้างประวัติ</button>}<button type="button" onClick={onClose}>×</button></div></header>
+    <dialog
+      ref={drawer}
+      className="v3DrawerLayer"
+      aria-labelledby={heading}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.currentTarget === event.target) onClose(); }}
+    >
+      {open && <div className="v3JobDrawer">
+        <header>
+          <div><span className="v3Kicker">RECENT JOBS</span><h2 id={heading}>งานล่าสุด</h2></div>
+          <div className="v3JobHeaderActions">
+            {jobs.some((job) => ["completed", "failed", "cancelled"].includes(job.status)) && <button type="button" className="clear" onClick={onClear}>ล้างประวัติ</button>}
+            <button ref={closeButton} type="button" aria-label="ปิดรายการงานล่าสุด" onClick={onClose}>×</button>
+          </div>
+        </header>
         <div className="v3JobList">
           {jobs.length === 0 && <div className="v3DrawerEmpty"><span>◷</span><p>ยังไม่มีงานประมวลผล</p></div>}
           {jobs.map((job) => <article className="job v3JobItem" key={job.id}>
@@ -586,7 +612,7 @@ export function JobDrawer({
             </div>
           </article>)}
         </div>
-      </aside>
-    </div>
+      </div>}
+    </dialog>
   );
 }

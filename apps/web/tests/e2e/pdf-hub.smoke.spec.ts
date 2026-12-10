@@ -363,7 +363,7 @@ test("propagates the session through preview, job detail, drawer, download and u
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toContain("pdfhub-file-output-1");
 
-  await page.locator(".v3JobDrawer").getByRole("button", { name: "×" }).click();
+  await page.locator(".v3JobDrawer").getByRole("button", { name: "ปิดรายการงานล่าสุด" }).click();
   await page.goto("/");
   await page.locator("#files").setInputFiles({ name: "scan.png", mimeType: "image/png", buffer: Buffer.from([1, 2, 3]) });
   await expect(page.locator("#workspace-target")).toBeVisible();
