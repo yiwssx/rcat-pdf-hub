@@ -101,5 +101,55 @@ class PublisherTests(unittest.TestCase):
             self.check()
 
 
+
+def exercise_merge(verify, *, number, repo, repo_id, source, head, tree, inputs):
+    ref = {"id":repo_id, "full_name":repo, "private":False}
+    row = dict(number=number, state="closed", merged=True, draft=False,
+               merge_commit_sha=source, merged_by={"id":48784420}, merged_at=inputs,
+               head={"sha":head,"repo":ref}, base={"ref":"main","repo":ref})
+    records = {f"/pulls/{number}": row,
+               "/git/commits/"+head: {"sha":head,"tree":{"sha":tree}},
+               "/git/ref/heads/main": {"object":{"sha":source}}}
+    verify(records.__getitem__)
+    for changes in (dict(merged=False), dict(number=number+1), dict(merge_commit_sha=head),
+                    dict(merged_by={"id":77}), dict(head=dict(row["head"],sha=source)),
+                    dict(base=dict(row["base"],ref="staging"))):
+        bad = dict(records, **{f"/pulls/{number}":dict(row, **changes)})
+        try:
+            verify(bad.__getitem__)
+        except ValueError:
+            continue
+        raise AssertionError("mismatched reviewed PR was accepted")
+    for path, payload in (("/git/ref/heads/main", {"object":{"sha":head}}),
+                          ("/git/commits/"+head, {"sha":head,"tree":{"sha":head}})):
+        try:
+            verify(dict(records, **{path:payload}).__getitem__)
+        except ValueError:
+            continue
+        raise AssertionError("mismatched reviewed source was accepted")
+
+
+class SquashProofTests(unittest.TestCase):
+    def test_fixed_pdf_web_product_pr_and_actual_merge(self):
+        head, tree = "c"*40, "d"*40
+        env = {"PILOT_PR_HEAD":head,"PILOT_PR_TREE":tree}
+        git = lambda *args: tree.encode()
+        start = guard.utc("2026-12-08T00:00:00Z")
+        exercise_merge(lambda api:guard.reviewed_merge(env,SOURCE,start,NOW,git,api),
+                       number=430, repo="yiwssx/rcat-pdf-hub", repo_id=1343419944,
+                       source=SOURCE, head=head, tree=tree, inputs="2026-12-08T11:00:00Z")
+        for change in (dict(PILOT_PR_HEAD=""), dict(PILOT_PR_TREE=""), dict(PILOT_EXACT_SOURCE=SOURCE)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                guard.reviewed_merge(dict(env,**change),SOURCE,start,NOW,git,None)
+
+    def test_main_ci_requires_both_expected_workflows_and_exact_jobs(self):
+        from unittest.mock import patch
+        with patch.object(guard,"required_workflow_ci",return_value=True) as proof:
+            self.assertTrue(guard.required_push_ci(SOURCE,None))
+            self.assertEqual({x.args[2] for x in proof.call_args_list},{411221516,374310751})
+            proof.side_effect=[True,False]
+            self.assertFalse(guard.required_push_ci(SOURCE,None))
+
+
 if __name__ == "__main__":
     unittest.main()
