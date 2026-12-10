@@ -75,3 +75,78 @@ class ContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "single direct child"):
             self.check(self.fixture({("rev-list", "--parents", "-n", "1", CANDIDATE):
                                      f"{CANDIDATE} {BRIDGE} {m.REVIEW_BASE}\n".encode()}))
+
+
+class MissingReviewHistoryTests(unittest.TestCase):
+    def test_fixed_object_already_present_does_not_fetch(self):
+        def read(*args):
+            self.assertEqual(args, ("cat-file", "-t", m.REVIEW_SOURCE))
+            return b"commit\n"
+        def fail():
+            self.fail("unexpected fetch")
+        m.ensure_review_history(read, fail)
+
+    def test_deleted_branch_recovers_only_fixed_object(self):
+        present = False
+        def read(*args):
+            self.assertEqual(args, ("cat-file", "-t", m.REVIEW_SOURCE))
+            if not present:
+                raise subprocess.CalledProcessError(128, args)
+            return b"commit\n"
+        def fetch():
+            nonlocal present
+            present = True
+        m.ensure_review_history(read, fetch)
+        self.assertTrue(present)
+
+    def test_still_missing_after_fetch_refuses(self):
+        def read(*args):
+            raise subprocess.CalledProcessError(128, args)
+        with self.assertRaises(subprocess.CalledProcessError):
+            m.ensure_review_history(read, lambda: None)
+
+    def test_wrong_object_type_refuses_without_fetch(self):
+        with self.assertRaises(ValueError):
+            m.ensure_review_history(lambda *args: b"tag\n", lambda: self.fail("unexpected fetch"))
+
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_recovery_is_tooling_only_and_does_not_change_reviewed_web(self):
+        from unittest.mock import patch
+        recovery = m.RECOVERY_BASE
+        old_bridge = m.RECOVERY_ORIGINAL_BRIDGE
+        changed = b"".join(b"M\0"+file+b"\0" for file in sorted(m.RECOVERY_TOOLING))
+        rows = {
+            ("rev-list", "--parents", "-n", "1", CANDIDATE):
+                f"{CANDIDATE} {recovery}\n".encode(),
+            ("diff", "--no-renames", "--name-status", "-z", recovery, CANDIDATE, "--"): changed,
+            ("rev-parse", "--verify", recovery+":apps/web"): m.REVIEW_SOURCE_WEB.encode(),
+            ("rev-parse", "--verify", CANDIDATE+":apps/web"): m.REVIEW_SOURCE_WEB.encode(),
+        }
+        original = m.check
+        def route(candidate, bridge, **kwargs):
+            if (candidate, bridge) == (recovery, old_bridge):
+                self.assertEqual(kwargs["expected_source"], recovery)
+                self.assertEqual(kwargs["expected_bridge"], old_bridge)
+                return m.REVIEW_SOURCE_WEB
+            return original(candidate, bridge, **kwargs)
+        def run(fixture):
+            with patch.object(m, "check", side_effect=route) as call:
+                result = original(CANDIDATE, recovery, expected_source=CANDIDATE,
+                                  expected_bridge=recovery, read_git=lambda *args: fixture[args])
+                call.assert_called_once()
+                return result
+        self.assertEqual(run(rows), m.REVIEW_SOURCE_WEB)
+        for key, value in (
+            (("diff", "--no-renames", "--name-status", "-z", recovery, CANDIDATE, "--"),
+             changed+b"M\0apps/web/app/globals.css\0"),
+            (("rev-parse", "--verify", CANDIDATE+":apps/web"), b"0"*40),
+            (("rev-list", "--parents", "-n", "1", CANDIDATE), b"3"*40),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                run({**rows,key:value})
+
+
+if __name__ == "__main__":
+    unittest.main()
