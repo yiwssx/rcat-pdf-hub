@@ -52,6 +52,23 @@ class PublisherTests(unittest.TestCase):
     def test_exact_pilot(self):
         self.check()
 
+    def test_exact_mode_keeps_legacy_owner_and_window_gates(self):
+        from unittest.mock import patch
+        self.env["PILOT_EXACT_SOURCE"] = SOURCE
+        with patch.object(guard, "exact_projection") as projection:
+            self.check()
+            projection.assert_called_once_with(SOURCE, BASE, SOURCE, self.git)
+            projection.reset_mock()
+            self.env["GITHUB_ACTOR_ID"] = "1"
+            with self.assertRaises(ValueError):
+                self.check()
+            projection.assert_not_called()
+
+    def test_exact_mode_does_not_fall_back_to_radius(self):
+        self.env["PILOT_EXACT_SOURCE"] = "3"*40
+        with self.assertRaises(ValueError):
+            self.check()
+
     def test_refuses_wrong_actor_retry_and_expired(self):
         for key, value in (("GITHUB_ACTOR_ID","1"),("GITHUB_RUN_ATTEMPT","2"),
                 ("GITHUB_TRIGGERING_ACTOR","other"),

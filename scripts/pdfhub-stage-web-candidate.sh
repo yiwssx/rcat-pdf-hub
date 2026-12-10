@@ -210,17 +210,25 @@ if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branc
     raise SystemExit("Exact authorized signed source run/artifact mismatch")
 PIN_CHECK
     git merge-base --is-ancestor "$baseline_source" "$SOURCE" || die "Not a descendant of accepted Web source"
-    git diff --no-renames --name-only -z "$baseline_source" "$SOURCE" > "$work/delta"
-    web_delta=0
-    while IFS= read -r -d '' name; do
-        case "$name" in
-            apps/web/*) web_delta=1 ;;
-            scripts/*) ;; # reviewed deployment/test tooling, not another runtime context
-            .github/workflows/manual-signed-source-inputs.yml|.github/workflows/lean-ci.yml) [[ "$mode" == next ]] || die "Unsupported publisher delta" ;;
-            *) die "Mixed or unsupported source delta" ;;
-        esac
-    done < "$work/delta"
-    [[ "$web_delta" == 1 ]] || die "No genuine Web source delta"
+    if [[ "$mode" == next && -n "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]; then
+        # Private approval is fixed by the existing operator environment, not
+        # the source archive/build input. Re-check the exact Web projection
+        # here before verifying/signing any image. Other modes stay unchanged.
+        python3 -B scripts/pdfhub-web-exact-projection.py "$SOURCE" "$PDFHUB_STAGE_PILOT_BRIDGE" \
+            --expected-source "$PDFHUB_STAGE_EXACT_SOURCE" --expected-bridge "$PDFHUB_STAGE_PILOT_BRIDGE"
+    else
+        git diff --no-renames --name-only -z "$baseline_source" "$SOURCE" > "$work/delta"
+        web_delta=0
+        while IFS= read -r -d '' name; do
+            case "$name" in
+                apps/web/*) web_delta=1 ;;
+                scripts/*) ;; # reviewed deployment/test tooling, not another runtime context
+                .github/workflows/manual-signed-source-inputs.yml|.github/workflows/lean-ci.yml) [[ "$mode" == next ]] || die "Unsupported publisher delta" ;;
+                *) die "Mixed or unsupported source delta" ;;
+            esac
+        done < "$work/delta"
+        [[ "$web_delta" == 1 ]] || die "No genuine Web source delta"
+    fi
 fi
 gh api "repos/$REPO/actions/artifacts/$ARTIFACT/zip" > "$work/source.zip"
 printf '%s  %s\n' "$WRAPPER" "$work/source.zip" | sha256sum -c -

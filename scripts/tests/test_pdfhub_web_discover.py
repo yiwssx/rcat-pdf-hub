@@ -60,6 +60,21 @@ class DiscoveryTests(unittest.TestCase):
     def test_exact_source_ci_and_publication(self):
         self.assertEqual(self.check(),dict(source=SOURCE,run_id=1,artifact_id=4,
             wrapper_digest=self.artifact["digest"],lean_run_id=2,codeql_run_id=3,execution_authorized=False))
+    def test_enrolled_exact_mode_requires_artifact_and_exact_main(self):
+        from unittest.mock import patch
+        def discover(expected):
+            return m.discover(self.api, self.git, BASE, START, END, lambda: NOW,
+                              exact_source=expected)
+        with patch.object(m.guard, "exact_projection") as projection:
+            self.assertEqual(discover(SOURCE)["artifact_id"], 4)
+            projection.assert_called_once_with(SOURCE, BASE, SOURCE, self.git)
+            projection.reset_mock()
+            with self.assertRaises(ValueError):
+                discover("3"*40)
+            projection.assert_not_called()
+            self.runs[m.PUBLISHER]["status"] = "in_progress"
+            self.assertIsNone(discover(SOURCE))
+
     def test_wait(self):
         self.head=BASE
         self.assertIsNone(self.check())

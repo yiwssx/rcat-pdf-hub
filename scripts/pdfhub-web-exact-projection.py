@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Offline HDA-08 Web projection check. This is not an authorization gate.
+"""HDA-08 Web projection check; does not grant release authority.
 
-Existing publisher, discovery and private builder do not call this module.
-It cannot enroll, check live authorization, sign, build, install or deploy.
+Publisher and builder callers must keep independent enrollment, provenance,
+CI, installed-receipt and reservation gates. The CLI is an offline check.
 """
 import argparse
 import re
@@ -22,11 +22,15 @@ DIFF = (
 )
 TOOLING = frozenset((
     b".github/workflows/manual-signed-source-inputs.yml",
+    b".github/workflows/lean-ci.yml",
+    b"scripts/validate-release-policy.py",
     b"scripts/pdfhub-stage-web-candidate.sh",
     b"scripts/pdfhub-web-discover.py",
     b"scripts/pdfhub-web-publisher-guard.py",
     b"scripts/pdfhub-web-exact-projection.py",
     b"scripts/tests/test_pdfhub_web_exact_projection.py",
+    b"scripts/tests/test_pdfhub_web_publisher_guard.py",
+    b"scripts/tests/test_pdfhub_web_discover.py",
 ))
 
 

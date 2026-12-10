@@ -58,9 +58,10 @@ def rows(obj, key):
     return v
 
 
-def discover(api, git, base, issued, expires, clock, *, ensure_source=None):
+def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source=""):
     start, end = guard.utc(issued), guard.utc(expires)
     need(exact(SHA, base) and base != BASELINE and start <= clock() < end <= start + timedelta(days=30))
+    need(exact_source == "" or exact(SHA, exact_source))
     need(owner(api("user")))
     prefix = "repos/" + REPO
     need(repository(api(prefix)))
@@ -73,6 +74,7 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None):
     source = head()
     if source == base:
         return None
+    need(not exact_source or source == exact_source)
     # One direct reviewed-main child; no inferred bridge or source.
     if ensure_source is not None:
         row=api(prefix+"/git/commits/"+source)
@@ -82,12 +84,15 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None):
         need(head()==source and clock()<end)
     need(git("rev-list", "--parents", "-n", "1", source).split() == [source.encode(), base.encode()])
     git("merge-base", "--is-ancestor", BASELINE, base)
-    path = guard.PATH
-    need(git("diff", "--no-renames", "--name-status", "-z", base, source) == b"M\0" + path + b"\0")
-    for sha in (base, source):
-        need(re.fullmatch(rb"100644 blob [0-9a-f]{40}\t"+re.escape(path)+rb"\n",
-                          git("ls-tree", sha, "--", path.decode())))
-    guard.validate_delta(git("show", base+":"+path.decode()), git("show", source+":"+path.decode()))
+    if exact_source:
+        guard.exact_projection(source, base, exact_source, git)
+    else:
+        path = guard.PATH
+        need(git("diff", "--no-renames", "--name-status", "-z", base, source) == b"M\0" + path + b"\0")
+        for sha in (base, source):
+            need(re.fullmatch(rb"100644 blob [0-9a-f]{40}\t"+re.escape(path)+rb"\n",
+                              git("ls-tree", sha, "--", path.decode())))
+        guard.validate_delta(git("show", base+":"+path.decode()), git("show", source+":"+path.decode()))
 
     def run(workflow, names, *, publish=False):
         found = rows(api(prefix + f"/actions/workflows/{workflow}/runs?head_sha={source}&branch=main&event=push&per_page=100"), "workflow_runs")
@@ -211,7 +216,8 @@ def main():
             stderr=subprocess.DEVNULL,check=True,timeout=120)
         git("cat-file","-e",source+"^{commit}")
     result = discover(api,git,*sys.argv[1:],lambda: datetime.now(timezone.utc),
-                      ensure_source=ensure_source)
+                      ensure_source=ensure_source,
+                      exact_source=os.environ.get("PDFHUB_STAGE_EXACT_SOURCE", ""))
     print(json.dumps(result, sort_keys=True))
 
 

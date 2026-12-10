@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Bounded source-only Web publication guard; never builds or deploys."""
+import importlib.util
 import json
 import os
 import re
@@ -10,6 +11,19 @@ from pathlib import Path
 SHA = re.compile(r"[0-9a-f]{40}")
 PATH = b"apps/web/app/globals.css"
 TOKEN = re.compile(rb"  --radius-lg: ([0-9]{1,2})px;\n")
+
+
+def exact_projection(source, base, approved_source, git):
+    # The fixed module has no authority by itself; this is called only after
+    # the publisher or private discovery has validated its own enrollment.
+    need(type(approved_source) is str and SHA.fullmatch(approved_source) and source == approved_source)
+    spec = importlib.util.spec_from_file_location(
+        "pdfhub_exact_projection", Path(__file__).with_name("pdfhub-web-exact-projection.py"))
+    projection = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(projection)
+    need(base != projection.REVIEW_BASE)
+    projection.check(source, base, expected_source=approved_source,
+                     expected_bridge=base, read_git=git)
 
 
 def need(ok):
@@ -48,6 +62,10 @@ def validate(env, event, git, now):
     need(git("rev-parse", "HEAD").strip() == source.encode("ascii"))
     need(git("rev-list", "--parents", "-n", "1", source).split() ==
          [source.encode("ascii"), base.encode("ascii")])
+    approved_source = env.get("PILOT_EXACT_SOURCE", "")
+    if approved_source:
+        exact_projection(source, base, approved_source, git)
+        return
     need(git("diff", "--no-renames", "--name-status", "-z", base, source) ==
          b"M\0" + PATH + b"\0")
     for sha in (base, source):
