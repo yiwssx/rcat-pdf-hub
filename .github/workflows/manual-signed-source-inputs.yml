@@ -5,7 +5,10 @@ on:
   # Disabled unless separately enrolled for one exact owner main push.
   push:
     branches: [main]
-    paths: ['apps/web/app/globals.css']
+    paths:
+      - 'apps/web/app/globals.css'
+      - 'apps/web/app/app-v3.css'
+      - 'apps/web/app/components/v3-ui.tsx'
 
 permissions:
   contents: read
@@ -20,7 +23,9 @@ jobs:
       github.triggering_actor == 'yiwssx' && github.run_attempt == '1' &&
       github.event.forced == false && github.event.deleted == false &&
       vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
-      github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE))
+      github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE &&
+      (vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE == '' ||
+      github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE)))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -37,6 +42,9 @@ jobs:
         if: github.event_name == 'push'
         env:
           PILOT_BASE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_BASE }}
+          PILOT_EXACT_SOURCE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE }}
+          PILOT_PR_HEAD: ${{ vars.RCAT_PDFHUB_WEB_PILOT_PR_HEAD }}
+          PILOT_PR_TREE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_PR_TREE }}
           PILOT_ISSUED_AT: ${{ vars.RCAT_PDFHUB_WEB_PILOT_ISSUED_AT }}
           PILOT_EXPIRES_AT: ${{ vars.RCAT_PDFHUB_WEB_PILOT_EXPIRES_AT }}
         run: python3 scripts/pdfhub-web-publisher-guard.py
