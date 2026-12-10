@@ -215,7 +215,8 @@ PIN_CHECK
         # the source archive/build input. Re-check the exact Web projection
         # here before verifying/signing any image. Other modes stay unchanged.
         python3 -B scripts/pdfhub-web-exact-projection.py "$SOURCE" "$PDFHUB_STAGE_PILOT_BRIDGE" \
-            --expected-source "$PDFHUB_STAGE_EXACT_SOURCE" --expected-bridge "$PDFHUB_STAGE_PILOT_BRIDGE"
+            --expected-source "$PDFHUB_STAGE_EXACT_SOURCE" --expected-bridge "$PDFHUB_STAGE_PILOT_BRIDGE" \
+            --fetch-reviewed-history
     else
         git diff --no-renames --name-only -z "$baseline_source" "$SOURCE" > "$work/delta"
         web_delta=0

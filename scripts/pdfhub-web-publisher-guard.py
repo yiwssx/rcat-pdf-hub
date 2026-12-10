@@ -23,7 +23,7 @@ def exact_projection(source, base, approved_source, git):
     spec.loader.exec_module(projection)
     need(base != projection.REVIEW_BASE)
     projection.check(source, base, expected_source=approved_source,
-                     expected_bridge=base, read_git=git)
+                     expected_bridge=base, read_git=git, fetch_review=True)
 
 
 def need(ok):
