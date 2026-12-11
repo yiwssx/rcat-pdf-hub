@@ -52,6 +52,10 @@ REPOSITORY_ID = 1343419944
 OWNER_ID = 48784420
 REVIEWED_PR = 430
 RECOVERY_PR = 432
+CI_RECOVERY_PR = 433
+CI_RECOVERY_BASE = "b0b07fb55cb1e09c16e7b18b1610e4cb455af87c"
+DEPENDENCY_BASE = "7f346784c3f99c7e9de70799f9d7c70f2f03ff5f"
+WEB_SMOKE = "Build and smoke-test changed frontend once"
 RECOVERY_BASE = "d3e4a0e0568cc37f90e560bf88921e7e1a28090d"
 OID = re.compile(r"[0-9a-f]{40}")
 
@@ -100,7 +104,7 @@ def reviewed_merge(env, source, start, now, git, api, *, number=REVIEWED_PR):
     need(api("/git/ref/heads/main")["object"]["sha"] == source)
 
 
-def required_workflow_ci(source, api, workflow, required_jobs):
+def required_workflow_ci(source, api, workflow, required_jobs, *, require_web_smoke=False):
     data = api("/actions/workflows/" + str(workflow) + "/runs?head_sha=" + source
                + "&branch=main&event=push&per_page=5")
     rows = data["workflow_runs"]
@@ -124,11 +128,16 @@ def required_workflow_ci(source, api, workflow, required_jobs):
         job = matches[0]
         need(job["run_id"] == r["id"] and job["head_sha"] == source
              and job["status"] == "completed" and job["conclusion"] == "success")
+        if require_web_smoke and name == "ci/required":
+            steps = [s for s in job.get("steps", []) if s.get("name") == WEB_SMOKE]
+            need(len(steps) == 1 and steps[0].get("status") == "completed"
+                 and steps[0].get("conclusion") == "success")
     return True
 
 
-def required_push_ci(source, api):
-    return all(required_workflow_ci(source, api, workflow, jobs) for workflow, jobs in (
+def required_push_ci(source, api, *, require_web_smoke=False):
+    return all(required_workflow_ci(source, api, workflow, jobs,
+                                    require_web_smoke=require_web_smoke) for workflow, jobs in (
         (411221516, {"ci/required"}),
         (374310751, {"CodeQL (python)", "CodeQL (javascript-typescript)"}),
     ))
@@ -151,12 +160,14 @@ def validate(env, event, git, now, api=None):
          [source.encode("ascii"), base.encode("ascii")])
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
     if any(env.get(k, "") for k in ("PILOT_PR_HEAD", "PILOT_PR_TREE")):
+        reviewed = {RECOVERY_BASE: RECOVERY_PR, CI_RECOVERY_BASE: CI_RECOVERY_PR,
+                    DEPENDENCY_BASE: CI_RECOVERY_PR}
         reviewed_merge(env, source, start, now, git, api,
-                       number=RECOVERY_PR if base == RECOVERY_BASE else REVIEWED_PR)
+                       number=reviewed.get(base, REVIEWED_PR))
         exact_projection(source, base, source, git)
         return "merged-pr"
     if approved_source:
-        need(base != RECOVERY_BASE)  # Recovery must prove the reviewed PR, never exact-SHA-only.
+        need(base not in (RECOVERY_BASE, CI_RECOVERY_BASE, DEPENDENCY_BASE))  # Recovery always needs the reviewed PR.
         exact_projection(source, base, approved_source, git)
         return "exact-source"
     need(git("diff", "--no-renames", "--name-status", "-z", base, source) ==
@@ -182,7 +193,8 @@ def main():
     if mode == "merged-pr":
         import time
         deadline = time.monotonic() + 480
-        while not required_push_ci(os.environ["GITHUB_SHA"], api_get):
+        while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
+                                   require_web_smoke=(os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)

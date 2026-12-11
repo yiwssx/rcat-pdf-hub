@@ -37,6 +37,12 @@ class ScopeTests(unittest.TestCase):
         self.assertFalse(r["backend"])
         self.assertFalse(r["frontend"])
 
+    def test_web_publication_proof_runs_lean_web_smoke_without_full_stack(self):
+        for path in ("scripts/pdfhub-web-exact-projection.py", "scripts/pdfhub-web-publisher-guard.py"):
+            with self.subTest(path=path):
+                selected = mod.classify([path])
+                self.assertEqual({lane for lane, run in selected.items() if run}, {"frontend", "ops"})
+
     def test_converter_change_requires_gotenberg(self):
         r = mod.classify(["ops/gotenberg/Dockerfile"])
         self.assertTrue(r["gotenberg"])
