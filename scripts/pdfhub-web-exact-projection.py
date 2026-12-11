@@ -58,6 +58,12 @@ CI_RECOVERY_TOOLING = frozenset((
 ))
 
 
+DEPENDENCY_BASE = "7f346784c3f99c7e9de70799f9d7c70f2f03ff5f"
+DEPENDENCY_BASE_TREE = "ae10c6f07c9c788a12353004a0eab54baf49ddb1"
+DEPENDENCY_WEB = "2ab8f3e90d1719fa399ef8a8135ce2b80c0c358f"
+DEPENDENCY_DELTA = b"M\0apps/web/package-lock.json\0M\0apps/web/package.json\0"
+
+
 def require(condition, label):
     if not condition:
         raise ValueError(label)
@@ -115,13 +121,22 @@ def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
     def delta(base, source):
         return read_git("diff", "--no-renames", "--name-status", "-z", base, source, "--")
 
-    if bridge == CI_RECOVERY_BASE:
-        # Earlier recovery already bound the product tree, but its Lean CI
-        # omitted the required Web smoke. This repair is verification-only.
-        require(read_git("rev-parse", bridge + "^{tree}").strip()
+    if bridge in (CI_RECOVERY_BASE, DEPENDENCY_BASE):
+        # Independently re-prove the signed #432 Web tree first. Only the
+        # separately reviewable, exact already-merged #434 dependency state
+        # may be carried forward; never infer permission from descendant status.
+        require(read_git("rev-parse", CI_RECOVERY_BASE + "^{tree}").strip()
                 == CI_RECOVERY_BASE_TREE.encode("ascii"), "earlier recovery tree differs")
-        check(bridge, RECOVERY_BASE, expected_source=CI_RECOVERY_BASE,
+        check(CI_RECOVERY_BASE, RECOVERY_BASE, expected_source=CI_RECOVERY_BASE,
               expected_bridge=RECOVERY_BASE, read_git=read_git, fetch_review=fetch_review)
+        expected_web = REVIEW_SOURCE_WEB
+        if bridge == DEPENDENCY_BASE:
+            parent(bridge, CI_RECOVERY_BASE)
+            require(read_git("rev-parse", bridge + "^{tree}").strip()
+                    == DEPENDENCY_BASE_TREE.encode("ascii")
+                    and delta(CI_RECOVERY_BASE, bridge) == DEPENDENCY_DELTA,
+                    "exact PDF dependency merge differs")
+            expected_web = DEPENDENCY_WEB
         parent(candidate, bridge)
         raw = delta(bridge, candidate)
         parts = raw.rstrip(b"\0").split(b"\0")
@@ -129,9 +144,9 @@ def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
                 and all(status == b"M" for status in parts[::2])
                 and set(parts[1::2]) == CI_RECOVERY_TOOLING,
                 "CI recovery contains changes outside fixed verification tooling")
-        require(tree(bridge) == tree(candidate) == REVIEW_SOURCE_WEB.encode("ascii"),
+        require(tree(bridge) == tree(candidate) == expected_web.encode("ascii"),
                 "CI recovery changed Web product tree")
-        return REVIEW_SOURCE_WEB
+        return expected_web
 
     if bridge == RECOVERY_BASE:
         # Re-prove the already reviewed product, not just the equality of its

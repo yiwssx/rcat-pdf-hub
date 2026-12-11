@@ -54,6 +54,7 @@ REVIEWED_PR = 430
 RECOVERY_PR = 432
 CI_RECOVERY_PR = 433
 CI_RECOVERY_BASE = "b0b07fb55cb1e09c16e7b18b1610e4cb455af87c"
+DEPENDENCY_BASE = "7f346784c3f99c7e9de70799f9d7c70f2f03ff5f"
 WEB_SMOKE = "Build and smoke-test changed frontend once"
 RECOVERY_BASE = "d3e4a0e0568cc37f90e560bf88921e7e1a28090d"
 OID = re.compile(r"[0-9a-f]{40}")
@@ -159,13 +160,14 @@ def validate(env, event, git, now, api=None):
          [source.encode("ascii"), base.encode("ascii")])
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
     if any(env.get(k, "") for k in ("PILOT_PR_HEAD", "PILOT_PR_TREE")):
-        reviewed = {RECOVERY_BASE: RECOVERY_PR, CI_RECOVERY_BASE: CI_RECOVERY_PR}
+        reviewed = {RECOVERY_BASE: RECOVERY_PR, CI_RECOVERY_BASE: CI_RECOVERY_PR,
+                    DEPENDENCY_BASE: CI_RECOVERY_PR}
         reviewed_merge(env, source, start, now, git, api,
                        number=reviewed.get(base, REVIEWED_PR))
         exact_projection(source, base, source, git)
         return "merged-pr"
     if approved_source:
-        need(base not in (RECOVERY_BASE, CI_RECOVERY_BASE))  # Recovery always needs the reviewed PR.
+        need(base not in (RECOVERY_BASE, CI_RECOVERY_BASE, DEPENDENCY_BASE))  # Recovery always needs the reviewed PR.
         exact_projection(source, base, approved_source, git)
         return "exact-source"
     need(git("diff", "--no-renames", "--name-status", "-z", base, source) ==
@@ -192,7 +194,7 @@ def main():
         import time
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(os.environ.get("PILOT_BASE") == CI_RECOVERY_BASE)):
+                                   require_web_smoke=(os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)

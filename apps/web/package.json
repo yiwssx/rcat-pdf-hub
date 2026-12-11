@@ -12,7 +12,7 @@
     "test:e2e:install": "playwright install --only-shell chromium"
   },
   "dependencies": {
-    "@radix-ui/react-slot": "1.5.1",
+    "@radix-ui/react-slot": "1.5.3",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "0.468.0",
