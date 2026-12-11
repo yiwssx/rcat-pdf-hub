@@ -64,6 +64,15 @@ DEPENDENCY_WEB = "2ab8f3e90d1719fa399ef8a8135ce2b80c0c358f"
 DEPENDENCY_DELTA = b"M\0apps/web/package-lock.json\0M\0apps/web/package.json\0"
 
 
+API_RECOVERY_BASE = "25d801937354983e0b7ee3f6cd0172bcba1ed418"
+API_RECOVERY_BASE_TREE = "c9c31573daebd3613970830fbf1cdf12a9c20681"
+API_RECOVERY_TOOLING = frozenset((
+    b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/pdfhub-web-exact-projection.py",
+    b"scripts/tests/test_pdfhub_web_publisher_guard.py",
+))
+
+
 def require(condition, label):
     if not condition:
         raise ValueError(label)
@@ -120,6 +129,23 @@ def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
 
     def delta(base, source):
         return read_git("diff", "--no-renames", "--name-status", "-z", base, source, "--")
+
+    if bridge == API_RECOVERY_BASE:
+        require(read_git("rev-parse", bridge + "^{tree}").strip()
+                == API_RECOVERY_BASE_TREE.encode("ascii"), "verified #433 tree differs")
+        expected_web = check(bridge, DEPENDENCY_BASE, expected_source=API_RECOVERY_BASE,
+                             expected_bridge=DEPENDENCY_BASE, read_git=read_git,
+                             fetch_review=fetch_review)
+        parent(candidate, bridge)
+        raw = delta(bridge, candidate)
+        parts = raw.rstrip(b"\0").split(b"\0")
+        require(raw.endswith(b"\0") and len(parts) == 2 * len(API_RECOVERY_TOOLING)
+                and all(status == b"M" for status in parts[::2])
+                and set(parts[1::2]) == API_RECOVERY_TOOLING,
+                "API recovery contains changes outside fixed signing verification tooling")
+        require(tree(bridge) == tree(candidate) == expected_web.encode("ascii"),
+                "API recovery changed Web product tree")
+        return expected_web
 
     if bridge in (CI_RECOVERY_BASE, DEPENDENCY_BASE):
         # Independently re-prove the signed #432 Web tree first. Only the
