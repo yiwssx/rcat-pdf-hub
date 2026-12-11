@@ -119,6 +119,7 @@ def api_reader(*, sleep=time.sleep, wall=time.time, monotonic=time.monotonic,
                 before = monotonic()
                 sleep(delay)
                 wait_left -= max(delay, monotonic() - before)
+        raise AssertionError("PDF GitHub API retry exhausted without a result")
 
     return api
 
