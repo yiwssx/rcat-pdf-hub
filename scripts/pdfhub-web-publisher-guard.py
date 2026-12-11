@@ -242,6 +242,9 @@ def main():
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
+    finished = datetime.now(timezone.utc)
+    need(utc(os.environ.get("PILOT_ISSUED_AT")) <= finished
+         < utc(os.environ.get("PILOT_EXPIRES_AT")))
     print("PDFHUB_BOUNDED_SOURCE_PUBLICATION=PASS")
 
 
