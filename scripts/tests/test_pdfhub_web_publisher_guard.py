@@ -176,5 +176,53 @@ class SquashProofTests(unittest.TestCase):
             prove()
 
 
+class GithubRateLimitTests(unittest.TestCase):
+    def simulate(self, responses):
+        from unittest.mock import MagicMock
+        def open_request(req, timeout):
+            self.urls.append(req.full_url)
+            self.assertEqual(timeout, 12)
+            response = responses.pop(0)
+            if isinstance(response, Exception):
+                raise response
+            opened = MagicMock()
+            opened.__enter__.return_value.read.return_value = response
+            return opened
+        self.urls, self.slept = [], []
+        return guard.api_reader(open_request=open_request, sleep=self.slept.append,
+                                wall=lambda: 1000, monotonic=lambda: 0)
+
+    def restricted(self, code=403, **headers):
+        from urllib.error import HTTPError
+        return HTTPError("https://api.github.com", code, "rate limit exceeded", headers, None)
+
+    def test_honors_both_headers_and_retries_the_identical_request_once(self):
+        api = self.simulate([self.restricted(**{"Retry-After":"4", "X-RateLimit-Remaining":"0",
+                                                "X-RateLimit-Reset":"1008"}), b'{"valid":true}'])
+        self.assertEqual(api("/pulls/435"), {"valid":True})
+        self.assertEqual(self.slept, [9])
+        self.assertEqual(self.urls, ["https://api.github.com/repos/yiwssx/rcat-pdf-hub/pulls/435"] * 2)
+
+    def test_secondary_limit_without_headers_waits_once(self):
+        api = self.simulate([self.restricted(429), self.restricted(429)])
+        with self.assertRaisesRegex(RuntimeError, "bounded same-run retry"):
+            api("/pulls/435")
+        self.assertEqual(self.slept, [60])
+
+    def test_refuses_long_reset_invalid_header_and_non_rate_limit(self):
+        from urllib.error import HTTPError
+        for err in (
+            self.restricted(**{"X-RateLimit-Remaining":"0", "X-RateLimit-Reset":"1181"}),
+            self.restricted(**{"Retry-After":"not seconds"}),
+            HTTPError("https://api.github.com",403,"Forbidden",{},None),
+        ):
+            with self.subTest(error=str(err)):
+                api = self.simulate([err])
+                with self.assertRaises((RuntimeError,HTTPError)):
+                    api("/pulls/435")
+                self.assertEqual(self.slept, [])
+                self.assertEqual(len(self.urls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

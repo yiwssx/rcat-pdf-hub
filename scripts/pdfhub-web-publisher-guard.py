@@ -5,6 +5,8 @@ import json
 import os
 import re
 import subprocess
+import time
+from urllib.error import HTTPError
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -55,28 +57,70 @@ RECOVERY_PR = 432
 CI_RECOVERY_PR = 433
 CI_RECOVERY_BASE = "b0b07fb55cb1e09c16e7b18b1610e4cb455af87c"
 DEPENDENCY_BASE = "7f346784c3f99c7e9de70799f9d7c70f2f03ff5f"
+API_RECOVERY_PR = 435
+API_RECOVERY_BASE = "25d801937354983e0b7ee3f6cd0172bcba1ed418"
+API_WAIT_BUDGET_SECONDS = 180
 WEB_SMOKE = "Build and smoke-test changed frontend once"
 RECOVERY_BASE = "d3e4a0e0568cc37f90e560bf88921e7e1a28090d"
 OID = re.compile(r"[0-9a-f]{40}")
 
 
-def api_get(path):
-    # Public pinned repository metadata only; no new token or permissions.
+def _rate_delay(exc, now):
+    if exc.code not in (403, 429):
+        return None
+    headers = exc.headers or {}
+    after = headers.get("Retry-After", "")
+    reset = headers.get("X-RateLimit-Reset", "")
+    exhausted = headers.get("X-RateLimit-Remaining") == "0"
+    if not (exc.code == 429 or exhausted or after or "rate limit" in str(exc.reason).lower()):
+        return None
+    if after and not re.fullmatch(r"[0-9]{1,10}", after):
+        return float("inf")  # Unknown retry header: refuse rather than guess.
+    if exhausted and not re.fullmatch(r"[0-9]{1,12}", reset):
+        return float("inf")
+    return max(int(after) + 1 if after else 0,
+               int(reset) - now + 1 if exhausted else 0,
+               1 if after or exhausted else 60)
+
+
+def api_reader(*, sleep=time.sleep, wall=time.time, monotonic=time.monotonic,
+               open_request=None):
+    """Read exact same metadata after a bounded server-directed pause."""
     from urllib.request import HTTPRedirectHandler, Request, build_opener
 
     class NoRedirect(HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             return None
 
-    opener = build_opener(NoRedirect())
-    with opener.open(Request("https://api.github.com/repos/" + REPOSITORY + path,
-                             headers={"Accept": "application/vnd.github+json",
-                                      "X-GitHub-Api-Version": "2022-11-28",
-                                      "User-Agent": "rcat-hda08-exact-publication"}),
-                     timeout=12) as reply:
-        data = reply.read(2097153)
-    need(0 < len(data) <= 2097152)
-    return json.loads(data)
+    if open_request is None:
+        open_request = build_opener(NoRedirect()).open
+    wait_left = API_WAIT_BUDGET_SECONDS
+
+    def api(path):
+        nonlocal wait_left
+        # Public metadata only. Do not add a credential, host, or alternate IP.
+        request = Request("https://api.github.com/repos/" + REPOSITORY + path,
+                          headers={"Accept": "application/vnd.github+json",
+                                   "X-GitHub-Api-Version": "2022-11-28",
+                                   "User-Agent": "rcat-hda08-exact-publication"})
+        for attempt in range(2):
+            try:
+                with open_request(request, timeout=12) as reply:
+                    data = reply.read(2097153)
+                need(0 < len(data) <= 2097152)
+                return json.loads(data)
+            except HTTPError as exc:
+                delay = _rate_delay(exc, wall())
+                if delay is None:
+                    raise
+                if attempt or delay > wait_left:
+                    raise RuntimeError("PDF GitHub API rate limit exceeds the bounded same-run retry") from exc
+                print(f"PDF GitHub API rate limit: waiting {delay:.0f}s once before verification", flush=True)
+                before = monotonic()
+                sleep(delay)
+                wait_left -= max(delay, monotonic() - before)
+
+    return api
 
 
 def reviewed_merge(env, source, start, now, git, api, *, number=REVIEWED_PR):
@@ -161,13 +205,13 @@ def validate(env, event, git, now, api=None):
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
     if any(env.get(k, "") for k in ("PILOT_PR_HEAD", "PILOT_PR_TREE")):
         reviewed = {RECOVERY_BASE: RECOVERY_PR, CI_RECOVERY_BASE: CI_RECOVERY_PR,
-                    DEPENDENCY_BASE: CI_RECOVERY_PR}
+                    DEPENDENCY_BASE: CI_RECOVERY_PR, API_RECOVERY_BASE: API_RECOVERY_PR}
         reviewed_merge(env, source, start, now, git, api,
                        number=reviewed.get(base, REVIEWED_PR))
         exact_projection(source, base, source, git)
         return "merged-pr"
     if approved_source:
-        need(base not in (RECOVERY_BASE, CI_RECOVERY_BASE, DEPENDENCY_BASE))  # Recovery always needs the reviewed PR.
+        need(base not in (RECOVERY_BASE, CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))  # Recovery always needs the reviewed PR.
         exact_projection(source, base, approved_source, git)
         return "exact-source"
     need(git("diff", "--no-renames", "--name-status", "-z", base, source) ==
@@ -189,12 +233,12 @@ def main():
                                 stdout=subprocess.PIPE, check=True, timeout=20)
         need(len(result.stdout) <= 1024*1024)
         return result.stdout
+    api_get = api_reader()
     mode = validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
     if mode == "merged-pr":
-        import time
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE))):
+                                   require_web_smoke=(os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
