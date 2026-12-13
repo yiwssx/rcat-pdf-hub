@@ -40,6 +40,11 @@ class PublisherTests(unittest.TestCase):
             return (b"  --radius-lg: 22px;\n" if args[1].startswith(BASE) else b"  --radius-lg: 20px;\n")
         raise AssertionError(args)
 
+    def test_ambiguous_radius_refused(self):
+        extra=b"  --radius-lg: calc(2 * 10px);\n"
+        with self.assertRaises(ValueError):
+            guard.validate_delta(b"  --radius-lg: 22px;\n"+extra,b"  --radius-lg: 21px;\n"+extra)
+
     def check(self):
         return guard.validate(self.env, self.event, self.git, NOW)
 

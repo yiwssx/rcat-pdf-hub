@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -315,10 +317,25 @@ NEXT_WEB_BASE_IMAGE = "sha256:a6d6941486bb6fc323de770370fbf945913024c687d0caaeee
 NEXT_WEB_BASE_RECEIPT = "b5651c05766796445e8e7f852d85dc4b44ccb46ef7c775083a8b2fdbc1e6e62b"
 
 
-def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False) -> dict:
+def web_anchor():
+    return dict(source=NEXT_WEB_BASE_SOURCE, manifest=NEXT_WEB_BASE_IMAGE,
+                receipt_sha256=NEXT_WEB_BASE_RECEIPT, run_id=47978806387)
+
+
+def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False, predecessor=None) -> dict:
     require(type(next_pilot) is bool, "Explicit Web pilot mode required")
     base_image = NEXT_WEB_BASE_IMAGE if next_pilot else WEB_UPDATE_BASELINE_IMAGE
     base_receipt = NEXT_WEB_BASE_RECEIPT if next_pilot else WEB_UPDATE_BASELINE_RECEIPT
+    if predecessor is not None:
+        # Callers must verify the full predecessor chain, never use candidate claims.
+        require(next_pilot and set(predecessor)==set(web_anchor())
+                and re.fullmatch(r"[a-f0-9]{40}", predecessor["source"])
+                and re.fullmatch(r"sha256:[a-f0-9]{64}", predecessor["manifest"])
+                and re.fullmatch(r"[a-f0-9]{64}", predecessor["receipt_sha256"])
+                and type(predecessor["run_id"]) is int and predecessor["run_id"]>0
+                and source!=predecessor["source"] and run_id!=predecessor["run_id"],
+                "Invalid Web predecessor")
+        base_receipt,base_image=predecessor["receipt_sha256"],predecessor["manifest"]
     require(type(source) is str and re.fullmatch(r"[0-9a-f]{40}", source) is not None
             and source not in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE)
             and (not next_pilot or source != NEXT_WEB_BASE_SOURCE)
@@ -326,7 +343,7 @@ def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: i
     require(public_key.is_file() and not public_key.is_symlink()
             and sha256_path(public_key) == WEB_SIGNER_KEY_SHA, "Untrusted existing Web signer")
     observed = _inspect_approved_archive(directory / "web.oci.tar", source, approved_web_source=source)
-    require(observed["image_manifest_digest"] not in (base_image, WEB_UPDATE_BASELINE_IMAGE, WEB_BASELINE_IMAGE),
+    require(observed["image_manifest_digest"] not in (base_image, NEXT_WEB_BASE_IMAGE, WEB_UPDATE_BASELINE_IMAGE, WEB_BASELINE_IMAGE),
             "Web baseline cannot be replayed")
     return {
         "schema_version": 1,
@@ -344,8 +361,8 @@ def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: i
     }
 
 
-def write_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False) -> Path:
-    value = web_update_receipt(directory, public_key, source, run_id, next_pilot=next_pilot)
+def write_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False, predecessor=None) -> Path:
+    value = web_update_receipt(directory, public_key, source, run_id, next_pilot=next_pilot, predecessor=predecessor)
     path = directory / "web-replacement.json"
     with path.open("x", encoding="utf-8") as stream:
         path.chmod(0o600)
@@ -353,7 +370,7 @@ def write_web_update(directory: Path, public_key: Path, source: str, run_id: int
     return path
 
 
-def verify_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False) -> dict:
+def verify_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False, predecessor=None) -> dict:
     receipt = directory / "web-replacement.json"
     signature = directory / "web-replacement.sig"
     require(all(p.is_file() and not p.is_symlink() for p in (receipt, signature, public_key)),
@@ -367,12 +384,89 @@ def verify_web_update(directory: Path, public_key: Path, source: str, run_id: in
         input=raw, capture_output=True, check=False, timeout=30)
     require(verified.returncode == 0 and b"Verified OK" in verified.stdout, "Web update signature verification FAIL")
     value = json.loads(raw)
-    require(value == web_update_receipt(directory, public_key, source, run_id, next_pilot=next_pilot),
+    require(value == web_update_receipt(directory, public_key, source, run_id, next_pilot=next_pilot, predecessor=predecessor),
             "Web update signed receipt or archive differs")
     return value
 
 
+def published_predecessor(output, public_key, bridge):
+    """Verify the builder's signed history up to the separately enrolled bridge.
+
+    This is only publication provenance. The receiver has to establish the
+    accepted runtime independently before it can consume a successor.
+    """
+    def protected(path, directory=False):
+        st=path.lstat()
+        require(path.is_absolute() and path.resolve(strict=True)==path and st.st_uid==os.getuid()
+                and (stat.S_ISDIR(st.st_mode) and stat.S_IMODE(st.st_mode)==0o700 if directory
+                     else stat.S_ISREG(st.st_mode) and st.st_nlink==1 and stat.S_IMODE(st.st_mode)==0o600),
+                "Unsafe private Web history")
+    def read(path):
+        protected(path)
+        require(0<path.stat().st_size<=16384,"Invalid Web history size")
+        return path.read_bytes()
+
+    require(re.fullmatch(r"[0-9a-f]{40}",bridge) and bridge!="0"*40
+            and public_key.is_file() and not public_key.is_symlink() and sha256_path(public_key)==WEB_SIGNER_KEY_SHA,
+            "Web builder enrollment or signer differs")
+    protected(output,True)
+    tip=web_anchor()
+    seen={k:{v} for k,v in tip.items()}
+    while tip["source"]!=bridge:
+        marker=output/("web-next-build-"+tip["source"]+".attempt.json")
+        reservation=json.loads(read(marker))
+        source=reservation["source"]
+        require(set(reservation)=={"kind","baseline","bridge","source","run_id","artifact_id",
+                                   "wrapper_digest","deployment_authorized"}
+                and type(reservation["artifact_id"]) is int and reservation["artifact_id"]>0
+                and re.fullmatch(r"sha256:[a-f0-9]{64}",reservation["wrapper_digest"])
+                and reservation["kind"]=="rcat.pdfhub.web.next-build.attempt.v1"
+                and reservation["baseline"]==tip["source"] and reservation["deployment_authorized"] is False
+                and re.fullmatch(r"[0-9a-f]{40}",source) and source not in seen["source"]
+                and (tip==web_anchor() or reservation["bridge"]==tip["source"]),
+                "Broken Web build history")
+        candidates=[p for p in output.iterdir() if re.fullmatch(
+            "pdfhub-stage-web-"+source[:12]+"-[A-Za-z0-9]{6,32}",p.name)]
+        require(len(candidates)==1,"Unsettled Web build")
+        directory=candidates[0]
+        protected(directory,True)
+        require(set(p.name for p in directory.iterdir())=={"web-next-admission.json","web-next-admission.sig",
+                "web-replacement.json","web-replacement.sig","web.oci.tar"},"Incomplete Web publication")
+        raw=read(directory/"web-next-admission.json")
+        signature=directory/"web-next-admission.sig"
+        read(signature)
+        check=subprocess.run(["openssl","dgst","-sha256","-verify",str(public_key),"-signature",str(signature)],
+                             input=raw,capture_output=True,check=False,timeout=30)
+        require(check.returncode==0 and check.stdout.strip()==b"Verified OK","Web build binding signature differs")
+        binding=json.loads(raw)
+        receipt=hashlib.sha256(read(directory/"web-replacement.json")).hexdigest()
+        require(set(binding)=={"kind","reservation","candidate","issued_at","expires_at",
+                               "receipt_sha256","signature_sha256"}
+                and binding["kind"]=="rcat.pdfhub.web.next-admission.v1" and binding["reservation"]==reservation
+                and binding["candidate"]==directory.name and binding["receipt_sha256"]==receipt
+                and binding["signature_sha256"]==hashlib.sha256(read(directory/"web-replacement.sig")).hexdigest(),
+                "Signed Web publication differs")
+        protected(directory/"web.oci.tar")
+        signed=verify_web_update(directory,public_key,source,reservation["run_id"],next_pilot=True,predecessor=tip)
+        tip=dict(source=source,receipt_sha256=receipt,manifest=signed["image"]["image_manifest_digest"],
+                 run_id=reservation["run_id"])
+        for key,value in tip.items():
+            require(value not in seen[key],"Replayed Web publication")
+            seen[key].add(value)
+    return tip
+
+
 def main(argv: list[str]) -> None:
+    if len(argv)==4 and argv[0]=="web-published-predecessor":
+        print(published_predecessor(Path(argv[1]),Path(argv[2]),argv[3])["source"])
+        return
+    if len(argv)==6 and argv[0] in ("web-next-receipt","web-next-verify"):
+        directory,key=Path(argv[1]),Path(argv[2])
+        prior=published_predecessor(directory.parent,key,argv[5])
+        fn=write_web_update if argv[0]=="web-next-receipt" else verify_web_update
+        result=fn(directory,key,argv[3],int(argv[4]),next_pilot=True,predecessor=prior)
+        print(json.dumps(result,sort_keys=True) if isinstance(result,dict) else result)
+        return
     if len(argv) == 5 and argv[0] == "web-next-receipt":
         print(write_web_update(Path(argv[1]), Path(argv[2]), argv[3], int(argv[4]), next_pilot=True))
     elif len(argv) == 5 and argv[0] == "web-next-verify":

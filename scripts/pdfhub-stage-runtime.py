@@ -655,6 +655,64 @@ def replace_healthy_web(directory, receipt_sha256, machine_id, source, run_id, *
     return _replace_web(directory, receipt_sha256, machine_id, source=source, run_id=run_id, next_pilot=next_pilot)
 
 
+def accepted_web(machine_id, *, incoming=None):
+    """Replay immutable local settlements and signed Web receipts from the known anchor."""
+    def load(path):
+        _protected(path)
+        need(0 < path.stat().st_size <= 16384, "Invalid Web history size")
+        def unique(pairs):
+            need(len(dict(pairs)) == len(pairs), "Duplicate Web history field")
+            return dict(pairs)
+        return json.loads(path.read_bytes(), object_pairs_hook=unique)
+
+    tip = oci.web_anchor()
+    seen = {k:{v} for k,v in tip.items()}
+    requests = set()
+    overrides = []
+    override = STAGE_ROOT / "stage-web-next-update.json"
+    while True:
+        path = STAGE_ROOT / ("web-next-bounded-accepted-" + tip["source"])
+        if not os.path.lexists(path):
+            if incoming is not None:
+                need(all(incoming[k] not in seen[k] for k in tip)
+                     and incoming["request_id"] not in requests
+                     and incoming["machine_id"]==machine_id and incoming["expected_web_image"]==tip["manifest"],
+                     "Web transaction reuses prior identity")
+            return tip, tuple(overrides), override
+        row = load(path)
+        consumed = load(STAGE_ROOT / ("web-next-bounded-consumed-" + tip["source"]))
+        q, auth = consumed["transaction"], consumed["authorization"]
+        need(row == dict(kind="rcat.pdfhub.stage.accepted-web.v1",transaction=q,previous=tip,
+                         independent_health_verified=True,unchanged_sibling_count=8,
+                         production_execution_enabled=False)
+             and row["independent_health_verified"] is True and row["production_execution_enabled"] is False
+             and auth["expected_receipt_sha256"] == tip["receipt_sha256"]
+             and auth["expected_web_image"] == q["expected_web_image"] == tip["manifest"]
+             and auth["machine_id"] == q["machine_id"] == machine_id
+             and auth["request_id"] == q["request_id"] and re.fullmatch(r"[a-f0-9]{32}",q["request_id"])
+             and q["request_id"] not in requests, "Web acceptance transaction differs")
+        after = {k:q[k] for k in tip}
+        need(all(v not in seen[k] for k,v in after.items()) and re.fullmatch(r"[0-9a-f]{64}",after["receipt_sha256"])
+             and re.fullmatch(r"[0-9a-f]{40}",after["source"]), "Web acceptance replay")
+        custody = Path("/var/lib/rcat-pdfhub-stage-intake/pending-v1") / after["receipt_sha256"]
+        _protected(custody, directory=True)
+        for name in ("web-replacement.json","web-replacement.sig","web.oci.tar"):
+            _protected(custody / name)
+        need(oci.sha256_path(custody / "web-replacement.json") == after["receipt_sha256"],
+             "Web predecessor receipt drift")
+        signed = oci.verify_web_update(custody, STAGE_KEY, after["source"], after["run_id"],
+                                       next_pilot=True, predecessor=tip)
+        need(signed["image"]["image_manifest_digest"] == after["manifest"]
+             and load(override) == {"services":{"web":{"image":after["manifest"]}}},
+             "Web override or signed identity drift")
+        requests.add(q["request_id"])
+        for k,v in after.items():
+            seen[k].add(v)
+        overrides.append(override)
+        tip = after
+        override = STAGE_ROOT / ("stage-web-next-update-" + tip["source"] + ".json")
+
+
 def _web_update_chain(next_pilot):
     """Verify prior overrides and signed custody, preserve existing files."""
     previous = STAGE_ROOT / "stage-web-replacement.json"
@@ -703,8 +761,10 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
     need(re.fullmatch(r"[a-f0-9]{64}", receipt_sha256) is not None
          and oci.sha256_path(directory / "web-replacement.json") == receipt_sha256,
          "Exact approved Web receipt differs")
+    prior = accepted_web(machine_id) if next_pilot else None
     if healthy_update:
-        record = oci.verify_web_update(directory, STAGE_KEY, source, run_id, next_pilot=next_pilot)
+        record = oci.verify_web_update(directory, STAGE_KEY, source, run_id, next_pilot=next_pilot,
+                                       predecessor=prior[0] if prior else None)
     else:
         record = oci.verify_web_replacement(directory, STAGE_KEY)
         source = oci.WEB_REPLACEMENT_SOURCE
@@ -712,7 +772,7 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
     initial_plan = compose_plan(WEB_REPAIR_APPS, WEB_REPAIR_VENDORS)
     baseline_apps = dict(WEB_REPAIR_APPS)
     if healthy_update:
-        baseline_apps["web"] = oci.NEXT_WEB_BASE_IMAGE if next_pilot else oci.WEB_UPDATE_BASELINE_IMAGE
+        baseline_apps["web"] = prior[0]["manifest"] if next_pilot else oci.WEB_UPDATE_BASELINE_IMAGE
     old_plan = compose_plan(baseline_apps, WEB_REPAIR_VENDORS)
     plan = compose_plan({**baseline_apps, "web": image}, WEB_REPAIR_VENDORS)
     fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -729,6 +789,17 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
              and json.loads(ipam.read_text()) == WEB_REPAIR_IPAM, "Protected Stage Compose model differs")
         if healthy_update:
             chain, override = _web_update_chain(next_pilot)
+            if next_pilot:
+                need(prior == accepted_web(machine_id), "Web predecessor changed")
+                chain, override = chain + prior[1], prior[2]
+                if prior[1]:
+                    consumed = STAGE_ROOT / ("web-next-bounded-consumed-" + prior[0]["source"])
+                    _protected(consumed)
+                    q = json.loads(consumed.read_bytes())["transaction"]
+                    need(accepted_web(machine_id,incoming=q)==prior, "Web predecessor changed")
+                    need((q["source"],q["receipt_sha256"],q["machine_id"],q["manifest"],q["run_id"],
+                          q["expected_web_image"]) == (source,receipt_sha256,machine_id,image,run_id,
+                                                       prior[0]["manifest"]), "Web successor not reserved")
         need(not os.path.lexists(override), "Existing Web replacement requires reconciliation")
         env = _stage_env(STAGE_ROOT / "stage.env")
         _require_containerd()

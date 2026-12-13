@@ -44,7 +44,7 @@ def validate_delta(old, new):
     a, b = old.splitlines(keepends=True), new.splitlines(keepends=True)
     need(len(a) == len(b))
     changes = [(x, y) for x, y in zip(a, b) if x != y]
-    need(len(changes) == 1 and sum(TOKEN.fullmatch(x) is not None for x in a) == 1)
+    need(len(changes) == 1 and old.count(b"--radius-lg:") == 1)
     before, after = (TOKEN.fullmatch(x) for x in changes[0])
     need(before is not None and after is not None and 12 <= int(after[1]) <= 24)
 
@@ -236,10 +236,10 @@ def main():
         return result.stdout
     api_get = api_reader()
     mode = validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
-    if mode == "merged-pr":
+    if mode in ("merged-pr", "legacy-radius"):
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))):
+                                   require_web_smoke=(mode == "legacy-radius" or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)

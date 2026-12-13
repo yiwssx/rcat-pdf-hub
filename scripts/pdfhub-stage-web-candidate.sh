@@ -27,6 +27,11 @@ if [[ $# != 0 ]]; then
         mode=next
         publication_event=push
         baseline_source=62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56
+        if [[ -z "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]; then
+            baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-predecessor \
+                "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${PDFHUB_STAGE_PILOT_BRIDGE:?}")"
+            [[ "$baseline_source" == "$PDFHUB_STAGE_PILOT_BRIDGE" ]] || die "Missing signed predecessor"
+        fi
     fi
     if [[ ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && $# == 1 ]]; then
         [[ "$1" != --discover-next-private-engine ]] || private_engine=1
@@ -306,7 +311,7 @@ chmod 600 "$archive"
 # The attempt and any partial output remain for explicit reconciliation.
 check_next_publication
 if [[ "$mode" == next ]]; then
-    python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
+    python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" "$baseline_source" >/dev/null
 elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
 else
@@ -315,7 +320,7 @@ fi
 openssl dgst -sha256 -sign "$priv" -out "$candidate/web-replacement.sig" "$candidate/web-replacement.json"
 chmod 600 "$candidate/web-replacement.sig"
 if [[ "$mode" == next ]]; then
-    python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate" "$pub" "$SOURCE" "$RUN"
+    python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate" "$pub" "$SOURCE" "$RUN" "$baseline_source"
     if [[ "$private_engine" == 1 ]]; then
         # Never expose an admissible binding if the private engine did not stop.
         stop_private_engine || die "Private engine cleanup unconfirmed; preserve attempt"
@@ -326,12 +331,11 @@ if [[ "$mode" == next ]]; then
     check_next_publication
     python3 -B - "$out" "$candidate" "$PDFHUB_STAGE_PILOT_BRIDGE" \
       "$PDFHUB_STAGE_PILOT_ISSUED_AT" "$PDFHUB_STAGE_PILOT_EXPIRES_AT" \
-      "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" <<'ENROLLMENT_BINDING'
+      "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$baseline_source" <<'ENROLLMENT_BINDING'
 import hashlib,json,os,sys
 from pathlib import Path
 out,candidate=map(Path,sys.argv[1:3])
-bridge,issued,expires,source,run,artifact,wrapper=sys.argv[3:]
-baseline="62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56"
+bridge,issued,expires,source,run,artifact,wrapper,baseline=sys.argv[3:]
 reservation=json.loads((out/("web-next-build-"+baseline+".attempt.json")).read_bytes())
 expected=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=baseline,bridge=bridge,
               source=source,run_id=int(run),artifact_id=int(artifact),wrapper_digest=wrapper,
