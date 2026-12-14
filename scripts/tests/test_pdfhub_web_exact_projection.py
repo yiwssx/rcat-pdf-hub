@@ -148,5 +148,34 @@ class RecoveryTests(unittest.TestCase):
                 run({**rows,key:value})
 
 
+class TransitionTests(unittest.TestCase):
+    def test_transition_requires_exact_tooling_tree_and_regular_radius_child(self):
+        from unittest.mock import patch
+        retained = "f50f70c041549ef54541b41375cf3e5408ad3f4c"
+        tree = "4"*40
+        def verify(pin=tree, before=retained, change=b"  --radius-lg: 18px;\n"):
+            def read(*args):
+                if args[0] == "rev-list":
+                    return (args[-1]+" "+(before if args[-1]==BRIDGE else BRIDGE)).encode()
+                if args[0] == "rev-parse":
+                    return (tree if args[-1].endswith("^{tree}") else m.DEPENDENCY_WEB).encode()
+                if args[0] == "diff":
+                    return b"M\0apps/web/app/globals.css\0"
+                if args[0] == "ls-tree":
+                    return b"100644 blob "+b"a"*40+b"\tapps/web/app/globals.css\n"
+                if args[0] == "show":
+                    return change if args[1].startswith(CANDIDATE) else b"  --radius-lg: 16px;\n"
+                raise AssertionError(args)
+            original = m.check
+            with patch.object(m, "check", return_value=m.DEPENDENCY_WEB) as history:
+                original(CANDIDATE, BRIDGE, expected_source=CANDIDATE, expected_bridge=BRIDGE,
+                         read_git=read, transition_tree=pin)
+                self.assertEqual(history.call_args.args, (retained, m.API_RECOVERY_BASE))
+        verify()
+        for bad in (dict(pin="5"*40), dict(change=b"x"*65537), dict(before="6"*40), dict(change=b"  --radius-lg: 30px;\n")):
+            with self.assertRaises(ValueError):
+                verify(**bad)
+
+
 if __name__ == "__main__":
     unittest.main()

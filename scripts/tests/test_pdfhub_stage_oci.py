@@ -225,6 +225,50 @@ class StagingOciTests(unittest.TestCase):
                 with self.assertRaisesRegex(stage.EvidenceError, "signature"):
                     stage.verify_web_replacement(root, pub)
 
+    def test_signed_web_builder_predecessor_chain(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(stage,"verify_web_update") as verify, \
+             patch.object(stage.subprocess,"run") as check:
+            root=Path(folder)
+            def put(path,data):
+                path.write_bytes(data)
+                path.chmod(0o600)
+            key=root/"fixture-public"
+            put(key,b"fixture")
+            check.return_value.returncode=0
+            check.return_value.stdout=b"Verified OK"
+            tip=stage.web_anchor()
+            with patch.object(stage,"WEB_SIGNER_KEY_SHA",stage.sha256_path(key)):
+                for i,c in enumerate("ab",1):
+                    source=c*40
+                    directory=root/("pdfhub-stage-web-"+source[:12]+"-fixture")
+                    directory.mkdir(mode=0o700)
+                    before=tip["source"]
+                    marker=root/("web-next-build-"+before+".attempt.json")
+                    reservation=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=before,
+                                     source=source,run_id=i,bridge=before,deployment_authorized=False,
+                                     artifact_id=200+i,wrapper_digest="sha256:"+"d"*64)
+                    put(marker,as_json(reservation))
+                    with self.assertRaises(stage.EvidenceError):
+                        stage.published_predecessor(root,key,source)
+                    for name in ("web.oci.tar","web-replacement.json","web-replacement.sig","web-next-admission.sig"):
+                        put(directory/name,source.encode())
+                    digest=hashlib.sha256(source.encode()).hexdigest()
+                    binding=dict(kind="rcat.pdfhub.web.next-admission.v1",reservation=reservation,
+                                 candidate=directory.name,receipt_sha256=digest,signature_sha256=digest,
+                                 issued_at="2026-12-09T00:00:00Z",expires_at="2026-12-10T00:00:00Z")
+                    put(directory/"web-next-admission.json",as_json(binding))
+                    verify.side_effect=lambda d,k,s,r,**kw:{"image":{"image_manifest_digest":"sha256:"+s[0]*64}}
+                    observed=stage.published_predecessor(root,key,source)
+                    self.assertEqual(verify.call_args.kwargs["predecessor"],tip)
+                    self.assertEqual(observed["source"],source)
+                    self.assertEqual(stage.published_predecessor(root,key,None,first_bridge=stage.web_anchor()["source"]),observed)
+                    with self.assertRaises(stage.EvidenceError):
+                        stage.published_predecessor(root,key,None,first_bridge="f"*40)
+                    tip=observed
+                check.return_value.returncode=1
+                with self.assertRaises(stage.EvidenceError):
+                    stage.published_predecessor(root,key,source)
+
     def test_healthy_web_update_requires_exact_source_run_and_baseline_signature(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

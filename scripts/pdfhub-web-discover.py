@@ -58,8 +58,9 @@ def rows(obj, key):
     return v
 
 
-def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source=""):
+def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source="", baseline=BASELINE):
     start, end = guard.utc(issued), guard.utc(expires)
+    need(exact(SHA, baseline) and (baseline==BASELINE or (baseline==base and not exact_source)))
     need(exact(SHA, base) and base != BASELINE and start <= clock() < end <= start + timedelta(days=30))
     need(exact_source == "" or exact(SHA, exact_source))
     need(owner(api("user")))
@@ -85,8 +86,15 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
     need(git("rev-list", "--parents", "-n", "1", source).split() == [source.encode(), base.encode()])
     git("merge-base", "--is-ancestor", BASELINE, base)
     if exact_source:
-        guard.exact_projection(source, base, exact_source, git)
+        transition = os.environ.get("PDFHUB_STAGE_TRANSITION_TREE")
+        if transition:
+            need(baseline == BASELINE)
+            guard.exact_projection(source, base, exact_source, git, transition_tree=transition)
+        else:
+            guard.exact_projection(source, base, exact_source, git)
     else:
+        # Do not let a chosen publisher bridge hide an unrelated runtime change.
+        need(base==baseline)
         path = guard.PATH
         need(git("diff", "--no-renames", "--name-status", "-z", base, source) == b"M\0" + path + b"\0")
         for sha in (base, source):
@@ -150,12 +158,13 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
     return result
 
 
-def reserve_build(output, bridge, source, run, artifact, wrapper):
+def reserve_build(output, bridge, source, run, artifact, wrapper, *, baseline=BASELINE):
     """Record the single next-pilot attempt before any private OCI build.
 
     This is replay evidence, NOT approval. A partial attempt is retained;
     neither a later source nor renewed environment variables allow a retry.
     """
+    need(exact(SHA,baseline) and (baseline==BASELINE or baseline==bridge))
     need(exact(SHA, bridge) and exact(SHA, source) and source not in (BASELINE,bridge)
          and positive(run) and positive(artifact) and exact(DIGEST,wrapper))
     root=Path(output)
@@ -164,11 +173,11 @@ def reserve_build(output, bridge, source, run, artifact, wrapper):
     try:
         info=os.fstat(fd)
         need(info.st_uid==os.getuid() and stat.S_IMODE(info.st_mode)==0o700)
-        record=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=BASELINE,
+        record=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=baseline,
                     bridge=bridge,source=source,run_id=run,artifact_id=artifact,
                     wrapper_digest=wrapper,deployment_authorized=False)
         raw=json.dumps(record,sort_keys=True,separators=(",",":")).encode("ascii")
-        name="web-next-build-"+BASELINE+".attempt.json"
+        name="web-next-build-"+baseline+".attempt.json"
         with os.fdopen(os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,
                               0o600,dir_fd=fd),"wb") as out:
             out.write(raw);out.flush();os.fsync(out.fileno())
@@ -177,10 +186,57 @@ def reserve_build(output, bridge, source, run, artifact, wrapper):
         os.close(fd)
 
 
+def standing_window(env, now):
+    # Only the existing root-owned private-builder cron enrollment can opt in.
+    # Never source it as shell code. Removing/commenting the grant revokes it.
+    path = Path("/etc/cron.d/rcat-pdfhub-web-build")
+    for parent in path.parents:
+        st = parent.lstat()
+        need(stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        st = os.fstat(f.fileno())
+        need(stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_uid == 0
+             and not st.st_mode & 0o022 and 0 < st.st_size <= 16384)
+        raw = f.read(16385)
+        need(len(raw) == st.st_size and path.lstat().st_ino == st.st_ino)
+    check_window(raw, env, now)
+
+
+def check_window(raw, env, now):
+    lines = raw.decode("ascii").splitlines()
+    for key in ("STANDING_DIGEST","TRANSITION_TREE","PILOT_ISSUED_AT","PILOT_EXPIRES_AT",
+                "PILOT_BRIDGE","APPROVAL","NEXT_APPROVAL","OUTPUT_ROOT","SIGN_KEY","VERIFY_KEY"):
+        name = "PDFHUB_STAGE_" + key
+        need([line for line in lines if line.startswith(name+"=")] == [name+"="+env[name]])
+    need(exact(DIGEST,env["PDFHUB_STAGE_STANDING_DIGEST"])
+         and exact(SHA,env["PDFHUB_STAGE_TRANSITION_TREE"])
+         and exact(SHA,env["PDFHUB_STAGE_PILOT_BRIDGE"]))
+    start,end = (guard.utc(env["PDFHUB_STAGE_PILOT_"+k]) for k in ("ISSUED_AT","EXPIRES_AT"))
+    need(start <= now < end <= start + timedelta(days=30))
+
+
 def main():
+    standing = "PDFHUB_STAGE_STANDING_DIGEST" in os.environ
+    if standing:
+        standing_window(os.environ, datetime.now(timezone.utc))
+    if sys.argv[1:] == ["--check-standing"]:
+        need(standing)
+        return
+    def predecessor(bridge):
+        if standing and bridge == os.environ["PDFHUB_STAGE_PILOT_BRIDGE"]:
+            return BASELINE
+        if os.environ.get("PDFHUB_STAGE_EXACT_SOURCE"):
+            need(not standing)
+            return BASELINE
+        # Never use an arbitrary bridge to select a fresh attempt name.
+        result=subprocess.run([sys.executable,"-I","-B",str(ROOT/"scripts/pdfhub-stage-oci.py"),
+            "web-published-predecessor",os.environ["PDFHUB_STAGE_OUTPUT_ROOT"],
+            os.environ["PDFHUB_STAGE_VERIFY_KEY"],bridge],check=True,stdout=subprocess.PIPE,timeout=300)
+        need(result.stdout.strip()==bridge.encode() and bridge!=BASELINE)
+        return bridge
     if len(sys.argv)==8 and sys.argv[1]=="--reserve-next-build":
         output,bridge,source,run,artifact,wrapper=sys.argv[2:]
-        reserve_build(output,bridge,source,int(run),int(artifact),wrapper)
+        reserve_build(output,bridge,source,int(run),int(artifact),wrapper,baseline=predecessor(bridge))
         print("PDFHUB_WEB_BUILD_ATTEMPT=RESERVED")
         return
     need(len(sys.argv) == 4)
@@ -215,9 +271,17 @@ def main():
             cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,check=True,timeout=120)
         git("cat-file","-e",source+"^{commit}")
+    prior = predecessor(sys.argv[1])
+    selected = os.environ.get("PDFHUB_STAGE_EXACT_SOURCE", "")
+    if standing:
+        need(sys.argv[2:] == [os.environ["PDFHUB_STAGE_PILOT_ISSUED_AT"], os.environ["PDFHUB_STAGE_PILOT_EXPIRES_AT"]])
+        if prior == BASELINE and not selected:
+            selected = api("repos/"+REPO+"/git/ref/heads/main")["object"]["sha"]
+            need(exact(SHA,selected))
     result = discover(api,git,*sys.argv[1:],lambda: datetime.now(timezone.utc),
-                      ensure_source=ensure_source,
-                      exact_source=os.environ.get("PDFHUB_STAGE_EXACT_SOURCE", ""))
+                      ensure_source=ensure_source,baseline=prior, exact_source=selected)
+    if standing:
+        standing_window(os.environ, datetime.now(timezone.utc))
     print(json.dumps(result, sort_keys=True))
 
 

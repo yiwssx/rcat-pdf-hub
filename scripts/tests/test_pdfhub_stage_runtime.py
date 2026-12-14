@@ -255,6 +255,46 @@ class StageRuntimeTests(unittest.TestCase):
             self.assertEqual(conn.call_count, 30)
             self.assertEqual(conn.return_value.close.call_count, 30)
 
+    def test_successor_uses_complete_accepted_chain_only(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runtime,"STAGE_ROOT",Path(tmp)), \
+             patch.object(runtime,"_protected"), patch.object(runtime.oci,"verify_web_update") as verify, \
+             patch.object(runtime.oci,"sha256_path") as digest:
+            root=Path(tmp)
+            tip=runtime.oci.web_anchor()
+            override=root/"stage-web-next-update.json"
+            records={}
+            digest.side_effect=lambda path:path.parent.name
+            verify.side_effect=lambda directory,*a,**kw:records[directory.name]
+            for i,c in enumerate("abc",1):
+                parent=tip
+                tip=dict(source=c*40,manifest="sha256:"+c*64,receipt_sha256=str(i)*64,run_id=i)
+                q=dict(tip,expected_web_image=parent["manifest"],machine_id="1"*32,request_id=c*32)
+                auth=dict(expected_receipt_sha256=parent["receipt_sha256"],expected_web_image=parent["manifest"],
+                          machine_id=q["machine_id"],request_id=q["request_id"])
+                consumed=root/("web-next-bounded-consumed-"+parent["source"])
+                consumed.write_text(json.dumps(dict(transaction=q,authorization=auth)))
+                records[tip["receipt_sha256"]]={"image":{"image_manifest_digest":tip["manifest"]}}
+                override.write_text(json.dumps({"services":{"web":{"image":tip["manifest"]}}}))
+                result=dict(kind="rcat.pdfhub.stage.accepted-web.v1",transaction=q,
+                            previous=parent,independent_health_verified=True,unchanged_sibling_count=8,
+                            production_execution_enabled=False)
+                accepted=root/("web-next-bounded-accepted-"+parent["source"])
+                self.assertEqual(runtime.accepted_web("1"*32)[0],parent)
+                accepted.write_text(json.dumps(result))
+                actual,paths,override=runtime.accepted_web("1"*32)
+                self.assertEqual(actual,tip)
+                self.assertEqual(len(paths),i)
+            # An older request ID or receipt may not be recycled by a new source.
+            incoming=dict(source="d"*40,manifest="sha256:"+"d"*64,receipt_sha256="4"*64,run_id=4,
+                          request_id="e"*32,machine_id="1"*32,expected_web_image=tip["manifest"])
+            self.assertEqual(runtime.accepted_web("1"*32,incoming=incoming)[0],tip)
+            for reused in (dict(request_id="a"*32),dict(receipt_sha256="2"*64),dict(source="a"*40)):
+                with self.assertRaises(runtime.StageError):
+                    runtime.accepted_web("1"*32,incoming=incoming|reused)
+            accepted.write_text(json.dumps(dict(result,independent_health_verified=False)))
+            with self.assertRaises(runtime.StageError):
+                runtime.accepted_web("1"*32)
+
     def test_next_pilot_keeps_old_overrides_and_checks_prior_signed_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

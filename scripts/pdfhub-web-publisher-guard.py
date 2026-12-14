@@ -15,7 +15,7 @@ PATH = b"apps/web/app/globals.css"
 TOKEN = re.compile(rb"  --radius-lg: ([0-9]{1,2})px;\n")
 
 
-def exact_projection(source, base, approved_source, git):
+def exact_projection(source, base, approved_source, git, *, transition_tree=""):
     # The fixed module has no authority by itself; this is called only after
     # the publisher or private discovery has validated its own enrollment.
     need(type(approved_source) is str and SHA.fullmatch(approved_source) and source == approved_source)
@@ -25,7 +25,7 @@ def exact_projection(source, base, approved_source, git):
     spec.loader.exec_module(projection)
     need(base != projection.REVIEW_BASE)
     projection.check(source, base, expected_source=approved_source,
-                     expected_bridge=base, read_git=git, fetch_review=True)
+                     expected_bridge=base, read_git=git, fetch_review=True, transition_tree=transition_tree)
 
 
 def need(ok):
@@ -44,7 +44,7 @@ def validate_delta(old, new):
     a, b = old.splitlines(keepends=True), new.splitlines(keepends=True)
     need(len(a) == len(b))
     changes = [(x, y) for x, y in zip(a, b) if x != y]
-    need(len(changes) == 1 and sum(TOKEN.fullmatch(x) is not None for x in a) == 1)
+    need(len(changes) == 1 and old.count(b"--radius-lg:") == 1)
     before, after = (TOKEN.fullmatch(x) for x in changes[0])
     need(before is not None and after is not None and 12 <= int(after[1]) <= 24)
 
@@ -124,7 +124,35 @@ def api_reader(*, sleep=time.sleep, wall=time.time, monotonic=time.monotonic,
     return api
 
 
-def reviewed_merge(env, source, start, now, git, api, *, number=REVIEWED_PR):
+def reviewed_main(anchor, base, source, start, now, git, api):
+    """Explicit opt-in only. Check every edge since the approved main anchor."""
+    need(all(OID.fullmatch(v) and v != "0"*40 for v in (anchor, base, source)))
+    history = git("rev-list", "--reverse", "--parents", anchor+".."+source).splitlines()
+    previous = anchor
+    for line in history:
+        edge = line.split()
+        need(len(edge) == 2 and edge[1] == previous.encode())
+        child = edge[0].decode("ascii")
+        need(OID.fullmatch(child) and child != previous)
+        rows = git("diff-tree", "--no-commit-id", "--raw", "-r", "-z",
+                   "--no-renames", "--no-abbrev", previous, child, "--").split(b"\0")
+        need(len(rows) == 3 and rows[1:] == [PATH, b""])
+        pair = re.fullmatch(rb":100644 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) M", rows[0])
+        need(pair is not None and pair[1] != pair[2])
+        validate_delta(*(git("cat-file", "blob", oid.decode()) for oid in pair.groups()))
+        matches = api("/commits/"+child+"/pulls?per_page=100")
+        need(type(matches) is list and len(matches) == 1)
+        number = matches[0]["number"]
+        need(type(number) is int and number > 0)
+        pins = dict(PILOT_PR_HEAD=matches[0]["head"]["sha"],
+                    PILOT_PR_TREE=git("rev-parse", child+"^{tree}").strip().decode("ascii"))
+        reviewed_merge(pins, child, start, now, git, api, number=number, current=source)
+        previous = child
+    need(history and history[-1].split() == [source.encode(), base.encode()])
+    return len(history)
+
+
+def reviewed_merge(env, source, start, now, git, api, *, number=REVIEWED_PR, current=None):
     approved_head = env.get("PILOT_PR_HEAD", "")
     approved_tree = env.get("PILOT_PR_TREE", "")
     need(OID.fullmatch(approved_head) and OID.fullmatch(approved_tree)
@@ -146,7 +174,7 @@ def reviewed_merge(env, source, start, now, git, api, *, number=REVIEWED_PR):
     need(reviewed.get("sha") == approved_head
          and (reviewed.get("tree") or {}).get("sha") == approved_tree)
     need(git("rev-parse", source + "^{tree}").strip() == approved_tree.encode())
-    need(api("/git/ref/heads/main")["object"]["sha"] == source)
+    need(api("/git/ref/heads/main")["object"]["sha"] == (current or source))
 
 
 def required_workflow_ci(source, api, workflow, required_jobs, *, require_web_smoke=False):
@@ -190,6 +218,9 @@ def required_push_ci(source, api, *, require_web_smoke=False):
 
 def validate(env, event, git, now, api=None):
     base, source = env.get("PILOT_BASE", ""), env.get("GITHUB_SHA", "")
+    recurring = base.startswith("reviewed-main:")
+    if recurring:
+        anchor, base = base.split(":", 1)[1], event["before"]
     start, end = utc(env.get("PILOT_ISSUED_AT")), utc(env.get("PILOT_EXPIRES_AT"))
     need(start <= now < end <= start + timedelta(days=30))
     need(SHA.fullmatch(base) and SHA.fullmatch(source) and source != base)
@@ -203,6 +234,10 @@ def validate(env, event, git, now, api=None):
     need(git("rev-parse", "HEAD").strip() == source.encode("ascii"))
     need(git("rev-list", "--parents", "-n", "1", source).split() ==
          [source.encode("ascii"), base.encode("ascii")])
+    if recurring:
+        need(not any(env.get(k) for k in ('PILOT_EXACT_SOURCE', 'PILOT_PR_HEAD', 'PILOT_PR_TREE')))
+        reviewed_main(anchor, base, source, start, now, git, api)
+        return "legacy-radius"
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
     if any(env.get(k, "") for k in ("PILOT_PR_HEAD", "PILOT_PR_TREE")):
         reviewed = {RECOVERY_BASE: RECOVERY_PR, CI_RECOVERY_BASE: CI_RECOVERY_PR,
@@ -236,10 +271,10 @@ def main():
         return result.stdout
     api_get = api_reader()
     mode = validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
-    if mode == "merged-pr":
+    if mode in ("merged-pr", "legacy-radius"):
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))):
+                                   require_web_smoke=(mode == "legacy-radius" or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)

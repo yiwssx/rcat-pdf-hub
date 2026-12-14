@@ -2,7 +2,7 @@ name: Signed PDF Hub source inputs (not OCI images)
 
 on:
   workflow_dispatch:
-  # Disabled unless separately enrolled for one exact owner main push.
+  # Disabled unless separately enrolled for bounded owner main pushes.
   push:
     branches: [main]
     paths:
@@ -25,7 +25,7 @@ jobs:
       github.triggering_actor == 'yiwssx' && github.run_attempt == '1' &&
       github.event.forced == false && github.event.deleted == false &&
       vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
-      github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE &&
+      (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:')) &&
       (vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE == '' ||
       github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE)))
     runs-on: ubuntu-24.04

@@ -17,8 +17,15 @@ publication_event=workflow_dispatch
 baseline_source=92fc7f968cad14b7a664caa3c53e698c34114269
 [[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
 [[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
+bridge="${PDFHUB_STAGE_PILOT_BRIDGE:-}"
+standing=0
+if [[ -v PDFHUB_STAGE_STANDING_DIGEST ]]; then
+    [[ $# == 1 && ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Standing discovery only"
+    python3 -I -B scripts/pdfhub-web-discover.py --check-standing
+    standing=1
+fi
 discover_next() {
-    python3 -B scripts/pdfhub-web-discover.py "${PDFHUB_STAGE_PILOT_BRIDGE:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}"
+    python3 -B scripts/pdfhub-web-discover.py "${bridge:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}"
 }
 if [[ $# != 0 ]]; then
     mode=update
@@ -27,6 +34,17 @@ if [[ $# != 0 ]]; then
         mode=next
         publication_event=push
         baseline_source=62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56
+        if [[ "$standing" == 1 ]]; then
+            baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-tip \
+                "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${bridge:?}")"
+            if [[ "$baseline_source" != 62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56 ]]; then
+                bridge="$baseline_source"
+            fi
+        elif [[ -z "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]; then
+            baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-predecessor \
+                "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${PDFHUB_STAGE_PILOT_BRIDGE:?}")"
+            [[ "$baseline_source" == "$PDFHUB_STAGE_PILOT_BRIDGE" ]] || die "Missing signed predecessor"
+        fi
     fi
     if [[ ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && $# == 1 ]]; then
         [[ "$1" != --discover-next-private-engine ]] || private_engine=1
@@ -54,6 +72,9 @@ print(v["source"],v["run_id"],v["artifact_id"],v["wrapper_digest"][7:])
 DISCOVERY_PINS
 )"
         read -r SOURCE RUN ARTIFACT WRAPPER <<< "$pins"
+        if [[ "$standing" == 1 && "$bridge" == "$PDFHUB_STAGE_PILOT_BRIDGE" ]]; then
+            export PDFHUB_STAGE_EXACT_SOURCE="$SOURCE"
+        fi
     else
         [[ $# == 5 && ( "$1" == --update || "$1" == --next-update ) ]] || die "Use --update or --next-update SOURCE RUN ARTIFACT WRAPPER_SHA256, or --discover-next[-private-engine]"
         SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
@@ -214,8 +235,8 @@ PIN_CHECK
         # Private approval is fixed by the existing operator environment, not
         # the source archive/build input. Re-check the exact Web projection
         # here before verifying/signing any image. Other modes stay unchanged.
-        python3 -B scripts/pdfhub-web-exact-projection.py "$SOURCE" "$PDFHUB_STAGE_PILOT_BRIDGE" \
-            --expected-source "$PDFHUB_STAGE_EXACT_SOURCE" --expected-bridge "$PDFHUB_STAGE_PILOT_BRIDGE" \
+        python3 -B scripts/pdfhub-web-exact-projection.py "$SOURCE" "$bridge" \
+            --expected-source "$PDFHUB_STAGE_EXACT_SOURCE" --expected-bridge "$bridge" \
             --fetch-reviewed-history
     else
         git diff --no-renames --name-only -z "$baseline_source" "$SOURCE" > "$work/delta"
@@ -286,7 +307,7 @@ echo "PDFHUB_WEB_SOURCE_ATTESTATION=PASS"
 # while the source archive was being retrieved/verified.
 check_next_publication
 if [[ "$mode" == next ]]; then
-    python3 -B scripts/pdfhub-web-discover.py --reserve-next-build "$out" "$PDFHUB_STAGE_PILOT_BRIDGE" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
+    python3 -B scripts/pdfhub-web-discover.py --reserve-next-build "$out" "$bridge" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
 fi
 if [[ "$private_engine" == 1 ]]; then
     # No engine startup until exact source verification and durable one-use reservation.
@@ -306,16 +327,17 @@ chmod 600 "$archive"
 # The attempt and any partial output remain for explicit reconciliation.
 check_next_publication
 if [[ "$mode" == next ]]; then
-    python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
+    python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" "$baseline_source" >/dev/null
 elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
 else
     python3 scripts/pdfhub-stage-oci.py web-receipt "$candidate" "$pub" >/dev/null
 fi
+if [[ "$standing" == 1 ]]; then check_next_publication; fi
 openssl dgst -sha256 -sign "$priv" -out "$candidate/web-replacement.sig" "$candidate/web-replacement.json"
 chmod 600 "$candidate/web-replacement.sig"
 if [[ "$mode" == next ]]; then
-    python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate" "$pub" "$SOURCE" "$RUN"
+    python3 scripts/pdfhub-stage-oci.py web-next-verify "$candidate" "$pub" "$SOURCE" "$RUN" "$baseline_source"
     if [[ "$private_engine" == 1 ]]; then
         # Never expose an admissible binding if the private engine did not stop.
         stop_private_engine || die "Private engine cleanup unconfirmed; preserve attempt"
@@ -324,14 +346,13 @@ if [[ "$mode" == next ]]; then
     # bridge/window and the exact one-use build reservation. Publish the
     # binding signature LAST; L3 never admits incomplete builder output.
     check_next_publication
-    python3 -B - "$out" "$candidate" "$PDFHUB_STAGE_PILOT_BRIDGE" \
+    python3 -B - "$out" "$candidate" "$bridge" \
       "$PDFHUB_STAGE_PILOT_ISSUED_AT" "$PDFHUB_STAGE_PILOT_EXPIRES_AT" \
-      "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" <<'ENROLLMENT_BINDING'
+      "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$baseline_source" <<'ENROLLMENT_BINDING'
 import hashlib,json,os,sys
 from pathlib import Path
 out,candidate=map(Path,sys.argv[1:3])
-bridge,issued,expires,source,run,artifact,wrapper=sys.argv[3:]
-baseline="62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56"
+bridge,issued,expires,source,run,artifact,wrapper,baseline=sys.argv[3:]
 reservation=json.loads((out/("web-next-build-"+baseline+".attempt.json")).read_bytes())
 expected=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=baseline,bridge=bridge,
               source=source,run_id=int(run),artifact_id=int(artifact),wrapper_digest=wrapper,
@@ -344,6 +365,10 @@ binding=dict(kind="rcat.pdfhub.web.next-admission.v1",reservation=expected,
              issued_at=issued,expires_at=expires,candidate=candidate.name,
              receipt_sha256=hashlib.sha256(receipt.read_bytes()).hexdigest(),
              signature_sha256=hashlib.sha256(signature.read_bytes()).hexdigest())
+if "PDFHUB_STAGE_STANDING_DIGEST" in os.environ:
+    import subprocess
+    tree=subprocess.check_output(["git","--no-replace-objects","rev-parse","--verify",source+"^{tree}"],timeout=20)
+    binding.update(source_tree=tree.decode("ascii").strip(),standing_digest=os.environ["PDFHUB_STAGE_STANDING_DIGEST"])
 with (candidate/"web-next-admission.json").open("xb") as f:
     f.write(json.dumps(binding,sort_keys=True,separators=(",",":")).encode("ascii"))
     f.flush();os.fsync(f.fileno())
@@ -352,6 +377,7 @@ ENROLLMENT_BINDING
     openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
     chmod 600 "$candidate/.web-next-admission.sig"
     openssl dgst -sha256 -verify "$pub" -signature "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
+    if [[ "$standing" == 1 ]]; then python3 -I -B scripts/pdfhub-web-discover.py --check-standing; fi
     python3 -B - "$candidate" <<'PUBLISH_BINDING'
 import os,sys
 from pathlib import Path

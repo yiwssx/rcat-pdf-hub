@@ -106,7 +106,7 @@ def ensure_review_history(read_git, fetch_history=fetch_review_history):
 
 
 def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
-          fetch_review=False):
+          fetch_review=False, transition_tree=""):
     """Compare externally pinned full SHA pair with exact historical projections.
 
     'expected_*' are caller inputs for offline comparison, not trusted
@@ -129,6 +129,33 @@ def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
 
     def delta(base, source):
         return read_git("diff", "--no-renames", "--name-status", "-z", base, source, "--")
+
+    if transition_tree:
+        # Private builder approval supplies the independently reviewed squash
+        # tree. It cannot come from the candidate archive or the publisher.
+        retained = "f50f70c041549ef54541b41375cf3e5408ad3f4c"
+        require(re.fullmatch("[a-f0-9]{40}", transition_tree) and transition_tree != "0"*40
+                and read_git("rev-parse", bridge+"^{tree}").strip() == transition_tree.encode(),
+                "unapproved tooling tree")
+        parent(bridge, retained)
+        parent(candidate, bridge)
+        previous = check(retained, API_RECOVERY_BASE, expected_source=retained,
+                         expected_bridge=API_RECOVERY_BASE, read_git=read_git, fetch_review=fetch_review)
+        path = "apps/web/app/globals.css"
+        require(tree(bridge) == previous.encode() and
+                delta(bridge, candidate) == b"M\0"+path.encode()+b"\0", "mixed Web transition")
+        for sha in (bridge, candidate):
+            require(re.fullmatch(rb"100644 blob [0-9a-f]{40}\tapps/web/app/globals\.css\n",
+                                 read_git("ls-tree", sha, "--", path)), "nonregular CSS")
+        old, new = (read_git("show", sha+":"+path) for sha in (bridge, candidate))
+        require(0 < len(old) <= 65536 and 0 < len(new) <= 65536, "invalid CSS size")
+        a, b = old.splitlines(True), new.splitlines(True)
+        changes = [(x, y) for x, y in zip(a, b) if x != y]
+        require(len(a) == len(b) and len(changes) == 1 and old.count(b"--radius-lg:") == 1,
+                "mixed Web CSS")
+        left, right = (re.fullmatch(rb"  --radius-lg: ([0-9]{1,2})px;\n", v) for v in changes[0])
+        require(left and right and 12 <= int(right[1]) <= 24, "invalid radius")
+        return tree(candidate).decode("ascii")
 
     if bridge == API_RECOVERY_BASE:
         require(read_git("rev-parse", bridge + "^{tree}").strip()
@@ -231,7 +258,8 @@ def main():
     try:
         web = check(args.candidate, args.bridge,
                     expected_source=args.expected_source, expected_bridge=args.expected_bridge,
-                    fetch_review=args.fetch_reviewed_history)
+                    fetch_review=args.fetch_reviewed_history,
+                    transition_tree=os.environ.get("PDFHUB_STAGE_TRANSITION_TREE", ""))
     except (ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"PDFHUB_WEB_EXACT_PROJECTION=REFUSED: {exc}\n")
     print(f"PDFHUB_WEB_EXACT_PROJECTION=PASS WEB_TREE={web} AUTHORITY=NONE")

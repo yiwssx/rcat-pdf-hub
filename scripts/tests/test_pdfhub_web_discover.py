@@ -56,7 +56,11 @@ class DiscoveryTests(unittest.TestCase):
         if args[0]=="show": return b"  --radius-lg: 22px;\n" if args[1].startswith(BASE) else b"  --radius-lg: 20px;\n"
         raise AssertionError(args)
     def check(self):
-        return m.discover(self.api,self.git,BASE,START,END,lambda:NOW)
+        return m.discover(self.api,self.git,BASE,START,END,lambda:NOW,baseline=BASE)
+    def test_unclassified_bridge_refused(self):
+        with self.assertRaises(ValueError):
+            m.discover(self.api,self.git,BASE,START,END,lambda:NOW)
+
     def test_exact_source_ci_and_publication(self):
         self.assertEqual(self.check(),dict(source=SOURCE,run_id=1,artifact_id=4,
             wrapper_digest=self.artifact["digest"],lean_run_id=2,codeql_run_id=3,execution_authorized=False))
@@ -134,16 +138,16 @@ class DiscoveryTests(unittest.TestCase):
             if endpoint.endswith("/git/commits/"+SOURCE):
                 return {"sha":SOURCE,"parents":parents}
             return self.api(endpoint)
-        result=m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver)
+        result=m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver,baseline=BASE)
         self.assertEqual(result["source"],SOURCE)
         receiver.assert_called_once_with(SOURCE)
         receiver.reset_mock()
         parents.append({"sha":"5"*40})
         with self.assertRaises(ValueError):
-            m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver)
+            m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver,baseline=BASE)
         receiver.assert_not_called()
         self.head=BASE
-        self.assertIsNone(m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver))
+        self.assertIsNone(m.discover(api,self.git,BASE,START,END,lambda:NOW,ensure_source=receiver,baseline=BASE))
         receiver.assert_not_called()
 
 
@@ -215,3 +219,21 @@ systemctl() {
                     self.assertEqual("PDFHUB_PRIVATE_ENGINE_STOP=PASS" in result.stdout, case == "success")
                     if p.is_symlink():
                         p.unlink()
+
+
+class StandingBuilderTests(unittest.TestCase):
+    def test_root_window_is_rechecked_on_each_signing_boundary(self):
+        env = {"PDFHUB_STAGE_"+name: value for name,value in dict(
+            STANDING_DIGEST="sha256:"+"9"*64, TRANSITION_TREE="a"*40,
+            PILOT_BRIDGE=BASE, PILOT_ISSUED_AT=START, PILOT_EXPIRES_AT=END,
+            APPROVAL="APPROVED_PRIVATE_STAGE_BUILD_ONLY",
+            NEXT_APPROVAL="APPROVED_NEXT_PRIVATE_STAGE_BUILD_ONLY",
+            OUTPUT_ROOT="/output", SIGN_KEY="/key", VERIFY_KEY="/public").items()}
+        raw = "".join(f"{key}={value}\n" for key,value in env.items()).encode()
+        m.check_window(raw,env,NOW)
+        for data in (raw.replace(b"PDFHUB_STAGE_STANDING",b"# PDFHUB_STAGE_STANDING"),
+                     raw.replace(BASE.encode(),SOURCE.encode()), raw+raw):
+            with self.assertRaises(ValueError):
+                m.check_window(data,env,NOW)
+        with self.assertRaises(ValueError):
+            m.check_window(raw,env,m.guard.utc(END))
