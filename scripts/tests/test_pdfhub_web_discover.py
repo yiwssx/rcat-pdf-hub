@@ -219,3 +219,21 @@ systemctl() {
                     self.assertEqual("PDFHUB_PRIVATE_ENGINE_STOP=PASS" in result.stdout, case == "success")
                     if p.is_symlink():
                         p.unlink()
+
+
+class StandingBuilderTests(unittest.TestCase):
+    def test_root_window_is_rechecked_on_each_signing_boundary(self):
+        env = {"PDFHUB_STAGE_"+name: value for name,value in dict(
+            STANDING_DIGEST="sha256:"+"9"*64, TRANSITION_TREE="a"*40,
+            PILOT_BRIDGE=BASE, PILOT_ISSUED_AT=START, PILOT_EXPIRES_AT=END,
+            APPROVAL="APPROVED_PRIVATE_STAGE_BUILD_ONLY",
+            NEXT_APPROVAL="APPROVED_NEXT_PRIVATE_STAGE_BUILD_ONLY",
+            OUTPUT_ROOT="/output", SIGN_KEY="/key", VERIFY_KEY="/public").items()}
+        raw = "".join(f"{key}={value}\n" for key,value in env.items()).encode()
+        m.check_window(raw,env,NOW)
+        for data in (raw.replace(b"PDFHUB_STAGE_STANDING",b"# PDFHUB_STAGE_STANDING"),
+                     raw.replace(BASE.encode(),SOURCE.encode()), raw+raw):
+            with self.assertRaises(ValueError):
+                m.check_window(data,env,NOW)
+        with self.assertRaises(ValueError):
+            m.check_window(raw,env,m.guard.utc(END))

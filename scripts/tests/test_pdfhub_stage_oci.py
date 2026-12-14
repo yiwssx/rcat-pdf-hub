@@ -261,6 +261,9 @@ class StagingOciTests(unittest.TestCase):
                     observed=stage.published_predecessor(root,key,source)
                     self.assertEqual(verify.call_args.kwargs["predecessor"],tip)
                     self.assertEqual(observed["source"],source)
+                    self.assertEqual(stage.published_predecessor(root,key,None,first_bridge=stage.web_anchor()["source"]),observed)
+                    with self.assertRaises(stage.EvidenceError):
+                        stage.published_predecessor(root,key,None,first_bridge="f"*40)
                     tip=observed
                 check.return_value.returncode=1
                 with self.assertRaises(stage.EvidenceError):

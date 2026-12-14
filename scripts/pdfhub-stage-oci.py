@@ -389,7 +389,7 @@ def verify_web_update(directory: Path, public_key: Path, source: str, run_id: in
     return value
 
 
-def published_predecessor(output, public_key, bridge):
+def published_predecessor(output, public_key, bridge, *, first_bridge=None):
     """Verify the builder's signed history up to the separately enrolled bridge.
 
     This is only publication provenance. The receiver has to establish the
@@ -406,7 +406,8 @@ def published_predecessor(output, public_key, bridge):
         require(0<path.stat().st_size<=16384,"Invalid Web history size")
         return path.read_bytes()
 
-    require(re.fullmatch(r"[0-9a-f]{40}",bridge) and bridge!="0"*40
+    anchor = first_bridge if bridge is None else bridge
+    require(isinstance(anchor,str) and re.fullmatch(r"[0-9a-f]{40}",anchor) and anchor!="0"*40
             and public_key.is_file() and not public_key.is_symlink() and sha256_path(public_key)==WEB_SIGNER_KEY_SHA,
             "Web builder enrollment or signer differs")
     protected(output,True)
@@ -414,7 +415,11 @@ def published_predecessor(output, public_key, bridge):
     seen={k:{v} for k,v in tip.items()}
     while tip["source"]!=bridge:
         marker=output/("web-next-build-"+tip["source"]+".attempt.json")
+        if bridge is None and not os.path.lexists(marker):
+            break
         reservation=json.loads(read(marker))
+        if tip == web_anchor() and first_bridge is not None:
+            require(reservation["bridge"] == first_bridge, "Unexpected first tooling bridge")
         source=reservation["source"]
         require(set(reservation)=={"kind","baseline","bridge","source","run_id","artifact_id",
                                    "wrapper_digest","deployment_authorized"}
@@ -440,7 +445,12 @@ def published_predecessor(output, public_key, bridge):
         require(check.returncode==0 and check.stdout.strip()==b"Verified OK","Web build binding signature differs")
         binding=json.loads(raw)
         receipt=hashlib.sha256(read(directory/"web-replacement.json")).hexdigest()
-        require(set(binding)=={"kind","reservation","candidate","issued_at","expires_at",
+        extra = set()
+        if "standing_digest" in binding:
+            extra = {"standing_digest", "source_tree"}
+            require(re.fullmatch(r"sha256:[0-9a-f]{64}",binding["standing_digest"])
+                    and re.fullmatch(r"[a-f0-9]{40}",binding["source_tree"]), "Invalid standing binding")
+        require(set(binding)==extra|{"kind","reservation","candidate","issued_at","expires_at",
                                "receipt_sha256","signature_sha256"}
                 and binding["kind"]=="rcat.pdfhub.web.next-admission.v1" and binding["reservation"]==reservation
                 and binding["candidate"]==directory.name and binding["receipt_sha256"]==receipt
@@ -457,6 +467,9 @@ def published_predecessor(output, public_key, bridge):
 
 
 def main(argv: list[str]) -> None:
+    if len(argv)==4 and argv[0]=="web-published-tip":
+        print(published_predecessor(Path(argv[1]),Path(argv[2]),None,first_bridge=argv[3])["source"])
+        return
     if len(argv)==4 and argv[0]=="web-published-predecessor":
         print(published_predecessor(Path(argv[1]),Path(argv[2]),argv[3])["source"])
         return
