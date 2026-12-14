@@ -86,7 +86,12 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
     need(git("rev-list", "--parents", "-n", "1", source).split() == [source.encode(), base.encode()])
     git("merge-base", "--is-ancestor", BASELINE, base)
     if exact_source:
-        guard.exact_projection(source, base, exact_source, git)
+        transition = os.environ.get("PDFHUB_STAGE_TRANSITION_TREE")
+        if transition:
+            need(baseline == BASELINE)
+            guard.exact_projection(source, base, exact_source, git, transition_tree=transition)
+        else:
+            guard.exact_projection(source, base, exact_source, git)
     else:
         # Do not let a chosen publisher bridge hide an unrelated runtime change.
         need(base==baseline)
