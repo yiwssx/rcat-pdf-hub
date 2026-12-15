@@ -149,6 +149,44 @@ class RecoveryTests(unittest.TestCase):
 
 
 class TransitionTests(unittest.TestCase):
+    def test_separately_reviewed_dependency_prefix(self):
+        # Real immutable Git evidence, no synthetic commit, release or network.
+        original = "66a21e0ba14f2b008a6e9dfd37f94b9ff5347df1"
+        dependency = "026e44babb6cf0d0daf2c5ecc8d49589f46cc7cd"
+        tooling = (b"M\0scripts/pdfhub-web-exact-projection.py\0"
+                   b"M\0scripts/pdfhub-web-publisher-guard.py\0"
+                   b"M\0scripts/tests/test_pdfhub_web_exact_projection.py\0")
+        def verify(*, extra=b"", drift=None):
+            def read(*args):
+                if args[0] == "rev-list" and args[-1] == BRIDGE:
+                    return (BRIDGE+" "+dependency).encode()
+                if args[0] == "diff" and args[-2] == BRIDGE:
+                    return tooling + extra
+                if args[0] == "rev-parse" and args[-1] == BRIDGE+":apps/web":
+                    return m.git("rev-parse", dependency+":apps/web")
+                value = m.git(*args)
+                if args[0] == drift:
+                    return value.replace(b"6802a0d", b"a"*7) if drift == "diff" else b"0"*40
+                return value
+            guard_spec = importlib.util.spec_from_file_location(
+                "guard", FILE.with_name("pdfhub-web-publisher-guard.py"))
+            guard = importlib.util.module_from_spec(guard_spec)
+            guard_spec.loader.exec_module(guard)
+            def publisher_git(*args):
+                if args == ("rev-list", "--reverse", "--parents", dependency+".."+BRIDGE):
+                    return (BRIDGE+" "+dependency).encode()
+                return read(*args)
+            guard._reviewed_anchor(BRIDGE, publisher_git)
+            return m.dependency_prefix(BRIDGE, read)
+        self.assertEqual(verify(), "779851db5a200a5effd25fa6c3b88dd50c9742e2")
+        for bad in (dict(extra=b"M\0apps/web/app/globals.css\0"),
+                    dict(drift="diff"), dict(drift="rev-parse"), dict(drift="rev-list")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify(**bad)
+        for bad in (original, dependency):
+            with self.assertRaises(ValueError):
+                m.dependency_prefix(bad, m.git)
+
     def test_transition_requires_exact_tooling_tree_and_regular_radius_child(self):
         from unittest.mock import patch
         retained = "f50f70c041549ef54541b41375cf3e5408ad3f4c"

@@ -105,6 +105,42 @@ def ensure_review_history(read_git, fetch_history=fetch_review_history):
     require(kind == b"commit", "review source is not a commit")
 
 
+RETAINED = "f50f70c041549ef54541b41375cf3e5408ad3f4c"
+TOOLING_436 = "66a21e0ba14f2b008a6e9dfd37f94b9ff5347df1"
+DEPS_437 = "026e44babb6cf0d0daf2c5ecc8d49589f46cc7cd"
+WEB_437 = "779851db5a200a5effd25fa6c3b88dd50c9742e2"
+
+
+def dependency_prefix(bridge, read_git):
+    """Exact historical input, never a release or a grant to sign #437."""
+    for child, parent, tree in (
+        (TOOLING_436, RETAINED, "f27ed57b3c81543b1cd1c8f507928a6b87fb644f"),
+        (DEPS_437, TOOLING_436, "8bbbf76b6c92c0616cf8e75b8cfe7b35f1388a91"),
+    ):
+        require(read_git("rev-list", "--parents", "-n", "1", child).split()
+                == [child.encode(), parent.encode()]
+                and read_git("rev-parse", child+"^{tree}").strip() == tree.encode(),
+                "unreviewed dependency ancestry")
+    # Includes complete lockfile integrity, resolved URLs, modes and both endpoints.
+    require(read_git("diff", "--raw", "--no-abbrev", "-z", "--no-renames",
+                     TOOLING_436, DEPS_437, "--") == (
+        b":100644 100644 e40196c025b83f7e6a3ad3efb9740e75d2229c51 "
+        b"6802a0d93f4e24cd454ac6481a76ab118be9e571 M\0apps/web/package-lock.json\0"
+        b":100644 100644 1333a053876d1d9936bfa7b4076beef3c7f62f1a "
+        b"925740de4f6f89cdc16002908f8310402c538b37 M\0apps/web/package.json\0"),
+        "dependency blobs differ")
+    require(read_git("rev-list", "--parents", "-n", "1", bridge).split()
+            == [bridge.encode(), DEPS_437.encode()]
+            and read_git("diff", "--no-renames", "--name-status", "-z", DEPS_437, bridge, "--")
+            == (b"M\0scripts/pdfhub-web-exact-projection.py\0"
+                b"M\0scripts/pdfhub-web-publisher-guard.py\0"
+                b"M\0scripts/tests/test_pdfhub_web_exact_projection.py\0")
+            and read_git("rev-parse", "--verify", TOOLING_436+":apps/web").strip() == DEPENDENCY_WEB.encode()
+            and all(read_git("rev-parse", "--verify", sha+":apps/web").strip() == WEB_437.encode()
+                    for sha in (DEPS_437, bridge)), "unexpected dependency bridge")
+    return WEB_437
+
+
 def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
           fetch_review=False, transition_tree=""):
     """Compare externally pinned full SHA pair with exact historical projections.
@@ -133,14 +169,17 @@ def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
     if transition_tree:
         # Private builder approval supplies the independently reviewed squash
         # tree. It cannot come from the candidate archive or the publisher.
-        retained = "f50f70c041549ef54541b41375cf3e5408ad3f4c"
+        retained = RETAINED
         require(re.fullmatch("[a-f0-9]{40}", transition_tree) and transition_tree != "0"*40
                 and read_git("rev-parse", bridge+"^{tree}").strip() == transition_tree.encode(),
                 "unapproved tooling tree")
-        parent(bridge, retained)
         parent(candidate, bridge)
         previous = check(retained, API_RECOVERY_BASE, expected_source=retained,
                          expected_bridge=API_RECOVERY_BASE, read_git=read_git, fetch_review=fetch_review)
+        parents = read_git("rev-list", "--parents", "-n", "1", bridge).split()
+        if parents != [bridge.encode(), retained.encode()]:
+            require(previous == DEPENDENCY_WEB, "retained Web projection differs")
+            previous = dependency_prefix(bridge, read_git)
         path = "apps/web/app/globals.css"
         require(tree(bridge) == previous.encode() and
                 delta(bridge, candidate) == b"M\0"+path.encode()+b"\0", "mixed Web transition")
