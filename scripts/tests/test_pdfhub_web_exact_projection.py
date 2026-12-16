@@ -149,6 +149,78 @@ class RecoveryTests(unittest.TestCase):
 
 
 class TransitionTests(unittest.TestCase):
+    def test_separately_reviewed_dependency_prefix(self):
+        # Real immutable Git evidence, no synthetic commit, release or network.
+        original = "66a21e0ba14f2b008a6e9dfd37f94b9ff5347df1"
+        dependency = "026e44babb6cf0d0daf2c5ecc8d49589f46cc7cd"
+        tooling = (b"M\0scripts/pdfhub-web-exact-projection.py\0"
+                   b"M\0scripts/pdfhub-web-publisher-guard.py\0"
+                   b"M\0scripts/tests/test_pdfhub_web_exact_projection.py\0")
+        def verify(*, extra=b"", drift=None, publisher=False, pin=None):
+            def read(*args):
+                if args[0] == "rev-list" and args[-1] == BRIDGE:
+                    return (BRIDGE+" "+dependency).encode()
+                if args[0] == "diff" and args[-2] == BRIDGE:
+                    return tooling + extra
+                if args[0] == "rev-parse" and args[-1] == BRIDGE+":apps/web":
+                    return m.git("rev-parse", dependency+":apps/web")
+                value = m.git(*args)
+                if args[0] == drift:
+                    return value.replace(b"6802a0d", b"a"*7) if drift == "diff" else b"0"*40
+                return value
+            guard_spec = importlib.util.spec_from_file_location(
+                "guard", FILE.with_name("pdfhub-web-publisher-guard.py"))
+            guard = importlib.util.module_from_spec(guard_spec)
+            guard_spec.loader.exec_module(guard)
+            from datetime import datetime, timezone
+            from unittest.mock import patch
+            tree = "a"*40
+            path = "apps/web/app/globals.css"
+            edges = {
+                ("rev-list", "--reverse", "--parents", dependency+".."+BRIDGE): BRIDGE+" "+dependency,
+                ("rev-list", "--parents", "-n", "1", CANDIDATE): CANDIDATE+" "+BRIDGE,
+                ("rev-parse", "HEAD"): CANDIDATE,
+                ("rev-parse", BRIDGE+"^{tree}"): tree,
+                ("rev-parse", "--verify", CANDIDATE+":apps/web"): "9"*40,
+                ("diff", "--no-renames", "--name-status", "-z", BRIDGE, CANDIDATE, "--"):
+                    "M\0"+path+"\0",
+            }
+            for sha, radius in ((BRIDGE, 16), (CANDIDATE, 18)):
+                edges["ls-tree", sha, "--", path] = "100644 blob "+"b"*40+"\t"+path+"\n"
+                edges["show", sha+":"+path] = f"  --radius-lg: {radius}px;\n"
+            def git(*args):
+                return edges[args].encode() if args in edges else read(*args)
+            if publisher:
+                env = dict(PILOT_BASE="reviewed-main:"+BRIDGE, GITHUB_SHA=CANDIDATE,
+                           PILOT_ISSUED_AT="2026-12-15T00:00:00Z", PILOT_EXPIRES_AT="2026-12-16T00:00:00Z",
+                           GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main", GITHUB_ACTOR_ID="48784420",
+                           GITHUB_ACTOR="yiwssx", GITHUB_TRIGGERING_ACTOR="yiwssx", GITHUB_RUN_ATTEMPT="1")
+                event = dict(before=BRIDGE, after=CANDIDATE, ref="refs/heads/main", forced=False,
+                             deleted=False, repository={"id":1343419944}, sender={"id":48784420})
+                with patch.object(guard, "reviewed_main") as review:
+                    mode = guard.validate(env, event, git, datetime(2026,12,15,tzinfo=timezone.utc))
+                    review.assert_called_once()
+                    return mode
+            # The separate retained history tests cover objects from the historical PR ref.
+            check = m.check
+            with patch.object(m, "check", return_value=m.DEPENDENCY_WEB) as history:
+                result = check(CANDIDATE, BRIDGE, expected_source=CANDIDATE, expected_bridge=BRIDGE,
+                               read_git=git, transition_tree=pin or tree)
+                self.assertEqual(history.call_args.args, (m.RETAINED, m.API_RECOVERY_BASE))
+                return result
+        self.assertEqual(verify(), "9"*40)
+        self.assertEqual(verify(publisher=True), "legacy-radius")
+        with self.assertRaises(ValueError):
+            verify(pin="7"*40)
+        for bad in (dict(extra=b"M\0apps/web/app/globals.css\0"),
+                    dict(drift="diff"), dict(drift="rev-parse"), dict(drift="rev-list")):
+            for publication in (True, False):
+                with self.subTest(bad=bad, publication=publication), self.assertRaises(ValueError):
+                    verify(**bad, publisher=publication)
+        for bad in (original, dependency):
+            with self.assertRaises(ValueError):
+                m.dependency_prefix(bad, m.git)
+
     def test_transition_requires_exact_tooling_tree_and_regular_radius_child(self):
         from unittest.mock import patch
         retained = "f50f70c041549ef54541b41375cf3e5408ad3f4c"

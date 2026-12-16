@@ -15,14 +15,19 @@ PATH = b"apps/web/app/globals.css"
 TOKEN = re.compile(rb"  --radius-lg: ([0-9]{1,2})px;\n")
 
 
-def exact_projection(source, base, approved_source, git, *, transition_tree=""):
-    # The fixed module has no authority by itself; this is called only after
-    # the publisher or private discovery has validated its own enrollment.
-    need(type(approved_source) is str and SHA.fullmatch(approved_source) and source == approved_source)
+def _projection():
     spec = importlib.util.spec_from_file_location(
         "pdfhub_exact_projection", Path(__file__).with_name("pdfhub-web-exact-projection.py"))
     projection = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(projection)
+    return projection
+
+
+def exact_projection(source, base, approved_source, git, *, transition_tree=""):
+    # The fixed module has no authority by itself; this is called only after
+    # the publisher or private discovery has validated its own enrollment.
+    need(type(approved_source) is str and SHA.fullmatch(approved_source) and source == approved_source)
+    projection = _projection()
     need(base != projection.REVIEW_BASE)
     projection.check(source, base, expected_source=approved_source,
                      expected_bridge=base, read_git=git, fetch_review=True, transition_tree=transition_tree)
@@ -124,6 +129,36 @@ def api_reader(*, sleep=time.sleep, wall=time.time, monotonic=time.monotonic,
     return api
 
 
+def _radius_edge(previous, child, git):
+    rows = git("diff-tree", "--no-commit-id", "--raw", "-r", "-z",
+               "--no-renames", "--no-abbrev", previous, child, "--").split(b"\0")
+    need(len(rows) == 3 and rows[1:] == [PATH, b""])
+    pair = re.fullmatch(rb":100644 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) M", rows[0])
+    need(pair is not None and pair[1] != pair[2])
+    validate_delta(*(git("cat-file", "blob", oid.decode()) for oid in pair.groups()))
+
+
+def _reviewed_anchor(anchor, git):
+    # A renewed window may start at a settled radius successor. It cannot
+    # hide another dependency update or a merge between #437 and that tip.
+    projection = _projection()
+    need(OID.fullmatch(anchor) and anchor != "0"*40)
+    history = git("rev-list", "--reverse", "--parents",
+                  projection.DEPS_437+".."+anchor).splitlines()
+    previous = projection.DEPS_437
+    for line in history:
+        edge = line.split()
+        need(len(edge) == 2 and edge[1] == previous.encode())
+        child = edge[0].decode("ascii")
+        need(OID.fullmatch(child))
+        if previous == projection.DEPS_437:
+            projection.dependency_prefix(child, git)
+        else:
+            _radius_edge(previous, child, git)
+        previous = child
+    need(history and previous == anchor)
+
+
 def reviewed_main(anchor, base, source, start, now, git, api):
     """Explicit opt-in only. Check every edge since the approved main anchor."""
     need(all(OID.fullmatch(v) and v != "0"*40 for v in (anchor, base, source)))
@@ -134,12 +169,7 @@ def reviewed_main(anchor, base, source, start, now, git, api):
         need(len(edge) == 2 and edge[1] == previous.encode())
         child = edge[0].decode("ascii")
         need(OID.fullmatch(child) and child != previous)
-        rows = git("diff-tree", "--no-commit-id", "--raw", "-r", "-z",
-                   "--no-renames", "--no-abbrev", previous, child, "--").split(b"\0")
-        need(len(rows) == 3 and rows[1:] == [PATH, b""])
-        pair = re.fullmatch(rb":100644 100644 ([0-9a-f]{40}) ([0-9a-f]{40}) M", rows[0])
-        need(pair is not None and pair[1] != pair[2])
-        validate_delta(*(git("cat-file", "blob", oid.decode()) for oid in pair.groups()))
+        _radius_edge(previous, child, git)
         matches = api("/commits/"+child+"/pulls?per_page=100")
         need(type(matches) is list and len(matches) == 1)
         number = matches[0]["number"]
@@ -236,6 +266,7 @@ def validate(env, event, git, now, api=None):
          [source.encode("ascii"), base.encode("ascii")])
     if recurring:
         need(not any(env.get(k) for k in ('PILOT_EXACT_SOURCE', 'PILOT_PR_HEAD', 'PILOT_PR_TREE')))
+        _reviewed_anchor(anchor, git)
         reviewed_main(anchor, base, source, start, now, git, api)
         return "legacy-radius"
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
