@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_pdfhub_stage_oci import fixture
+from test_pdfhub_stage_oci import fixture, historical_custody, sign
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("stage_runtime", ROOT / "scripts/pdfhub-stage-runtime.py")
@@ -299,20 +299,59 @@ class StageRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             old, update = root/"stage-web-replacement.json", root/"stage-web-update.json"
-            old.write_text(json.dumps({"services":{"web":{"image":runtime.oci.WEB_UPDATE_BASELINE_IMAGE}}}))
-            update.write_text(json.dumps({"services":{"web":{"image":runtime.oci.NEXT_WEB_BASE_IMAGE}}}))
-            def digest(path):
-                return runtime.oci.NEXT_WEB_BASE_RECEIPT if runtime.oci.NEXT_WEB_BASE_RECEIPT in str(path) else runtime.oci.WEB_UPDATE_BASELINE_RECEIPT
-            with patch.object(runtime,"STAGE_ROOT",root), patch.object(runtime,"_protected"), \
-                 patch.object(runtime.oci,"sha256_path",side_effect=digest), \
-                 patch.object(runtime.oci,"verify_web_update",return_value={"image":{"image_manifest_digest":runtime.oci.NEXT_WEB_BASE_IMAGE}}) as verify:
+            with historical_custody(root, runtime), patch.object(runtime, "_protected"):
                 self.assertEqual(runtime._web_update_chain(False), ((old,),update))
                 self.assertEqual(runtime._web_update_chain(True),
                                  ((old,update),root/"stage-web-next-update.json"))
-                verify.assert_called_once()
                 update.write_text("{}")
                 with self.assertRaises(runtime.StageError):
                     runtime._web_update_chain(True)
+
+    def test_anchor_is_evidence_only_and_cannot_be_rebound(self):
+        oci = runtime.oci
+        with tempfile.TemporaryDirectory() as tmp, historical_custody(Path(tmp), runtime) as (directory, key, private):
+            receipt = directory/"web-replacement.json"
+            raw = receipt.read_bytes()
+            value = json.loads(raw)
+            self.assertEqual(oci.verify_web_anchor(directory, key), value)
+            for pilot in (False, True):
+                for source in (oci.SOURCE_SHA, oci.WEB_REPLACEMENT_SOURCE, oci.NEXT_WEB_BASE_SOURCE):
+                    with self.assertRaisesRegex(oci.EvidenceError, "Exact new"):
+                        oci.verify_web_update(directory, key, source, 123, next_pilot=pilot)
+                for run in (oci.SOURCE_SIGNING_RUN, oci.WEB_REPLACEMENT_RUN, oci.web_anchor()["run_id"]):
+                    with self.assertRaisesRegex(oci.EvidenceError, "Exact new"):
+                        oci.web_update_receipt(directory, key, "a"*40, run, next_pilot=pilot)
+            for path in (receipt, receipt.with_suffix(".sig"), directory/"web.oci.tar"):
+                original = path.read_bytes()
+                path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+                with self.subTest(path=path.name), self.assertRaises(oci.EvidenceError):
+                    oci.verify_web_anchor(directory, key)
+                path.write_bytes(original)
+            signature = receipt.with_suffix(".sig")
+            signature.write_bytes(signature.read_bytes() + b"trailing")
+            with self.assertRaisesRegex(oci.EvidenceError, "signature verification FAIL"):
+                oci.verify_web_anchor(directory, key)
+            receipt.write_bytes(raw + b"\n")
+            sign(receipt, private)
+            with self.assertRaisesRegex(oci.EvidenceError, "receipt differs"):
+                oci.verify_web_anchor(directory, key)
+            # Even a valid signature and matching fixture digest cannot redefine the anchor.
+            for field, replacement in (
+                ("reviewed_source_sha", "a"*40), ("signed_source_inputs_run_id", 987),
+                ("baseline_receipt_sha256", "b"*64), ("baseline_web_image_id", "sha256:"+"c"*64),
+                ("image", dict(value["image"], image_manifest_digest="sha256:"+"d"*64)),
+            ):
+                receipt.write_text(json.dumps(value | {field: replacement}))
+                sign(receipt, private)
+                with self.subTest(field=field), patch.object(oci, "NEXT_WEB_BASE_RECEIPT", oci.sha256_path(receipt)), \
+                     self.assertRaisesRegex(oci.EvidenceError, "Signed Web anchor"):
+                    oci.verify_web_anchor(directory, key)
+            fixture(directory/"web.oci.tar", source_sha="a"*40)
+            manifest = oci._inspect_approved_archive(directory/"web.oci.tar", "a"*40,
+                                                     approved_web_source="a"*40)["image_manifest_digest"]
+            for pin in ("WEB_BASELINE_IMAGE", "WEB_UPDATE_BASELINE_IMAGE", "NEXT_WEB_BASE_IMAGE"):
+                with patch.object(oci, pin, manifest), self.assertRaisesRegex(oci.EvidenceError, "cannot be replayed"):
+                    oci.web_update_receipt(directory, key, "a"*40, 123, next_pilot=True)
 
     def test_web_candidate_build_script_syntax_and_scoped_inputs(self):
         script = ROOT / "scripts/pdfhub-stage-web-candidate.sh"

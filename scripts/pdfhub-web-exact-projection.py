@@ -108,6 +108,7 @@ def ensure_review_history(read_git, fetch_history=fetch_review_history):
 RETAINED = "f50f70c041549ef54541b41375cf3e5408ad3f4c"
 TOOLING_436 = "66a21e0ba14f2b008a6e9dfd37f94b9ff5347df1"
 DEPS_437 = "026e44babb6cf0d0daf2c5ecc8d49589f46cc7cd"
+TOOLING_438 = "3a6710f2547c1a265c2e149fb8b7e29009080dde"
 WEB_437 = "779851db5a200a5effd25fa6c3b88dd50c9742e2"
 
 
@@ -129,6 +130,22 @@ def dependency_prefix(bridge, read_git):
         b":100644 100644 1333a053876d1d9936bfa7b4076beef3c7f62f1a "
         b"925740de4f6f89cdc16002908f8310402c538b37 M\0apps/web/package.json\0"),
         "dependency blobs differ")
+    if read_git("rev-list", "--parents", "-n", "1", bridge).split() == [bridge.encode(), TOOLING_438.encode()]:
+        # The approved bridge tree is independently pinned by private enrollment.
+        # Only the evidence correction may follow the exact #438 squash.
+        require(read_git("rev-parse", TOOLING_438+"^{tree}").strip()
+                == b"333fff930648b506d3316ef5b9181db0999076b4"
+                and read_git("rev-parse", "--verify", bridge+":apps/web").strip() == WEB_437.encode()
+                and read_git("diff", "--no-renames", "--name-status", "-z", TOOLING_438, bridge, "--")
+                == (b"M\0scripts/pdfhub-stage-oci.py\0"
+                    b"M\0scripts/pdfhub-stage-runtime.py\0"
+                    b"M\0scripts/pdfhub-web-exact-projection.py\0"
+                    b"M\0scripts/pdfhub-web-publisher-guard.py\0"
+                    b"M\0scripts/tests/test_pdfhub_stage_oci.py\0"
+                    b"M\0scripts/tests/test_pdfhub_stage_runtime.py\0"
+                    b"M\0scripts/tests/test_pdfhub_web_exact_projection.py\0"),
+                "unexpected historical evidence bridge")
+        bridge = TOOLING_438
     require(read_git("rev-list", "--parents", "-n", "1", bridge).split()
             == [bridge.encode(), DEPS_437.encode()]
             and read_git("diff", "--no-renames", "--name-status", "-z", DEPS_437, bridge, "--")

@@ -156,12 +156,19 @@ class TransitionTests(unittest.TestCase):
         tooling = (b"M\0scripts/pdfhub-web-exact-projection.py\0"
                    b"M\0scripts/pdfhub-web-publisher-guard.py\0"
                    b"M\0scripts/tests/test_pdfhub_web_exact_projection.py\0")
-        def verify(*, extra=b"", drift=None, publisher=False, pin=None):
+        def verify(*, extra=b"", drift=None, publisher=False, pin=None, correction=False):
+            base = m.TOOLING_438 if correction else dependency
+            changed = tooling
+            if correction:
+                changed = (b"M\0scripts/pdfhub-stage-oci.py\0M\0scripts/pdfhub-stage-runtime.py\0"
+                           + tooling.replace(b"M\0scripts/tests/", b"M\0scripts/tests/test_pdfhub_stage_oci.py\0"
+                                             b"M\0scripts/tests/test_pdfhub_stage_runtime.py\0M\0scripts/tests/"))
+            history_edges = (base+" "+dependency+"\n" if correction else "") + BRIDGE+" "+base
             def read(*args):
                 if args[0] == "rev-list" and args[-1] == BRIDGE:
-                    return (BRIDGE+" "+dependency).encode()
+                    return (BRIDGE+" "+base).encode()
                 if args[0] == "diff" and args[-2] == BRIDGE:
-                    return tooling + extra
+                    return changed + extra
                 if args[0] == "rev-parse" and args[-1] == BRIDGE+":apps/web":
                     return m.git("rev-parse", dependency+":apps/web")
                 value = m.git(*args)
@@ -177,7 +184,7 @@ class TransitionTests(unittest.TestCase):
             tree = "a"*40
             path = "apps/web/app/globals.css"
             edges = {
-                ("rev-list", "--reverse", "--parents", dependency+".."+BRIDGE): BRIDGE+" "+dependency,
+                ("rev-list", "--reverse", "--parents", dependency+".."+BRIDGE): history_edges,
                 ("rev-list", "--parents", "-n", "1", CANDIDATE): CANDIDATE+" "+BRIDGE,
                 ("rev-parse", "HEAD"): CANDIDATE,
                 ("rev-parse", BRIDGE+"^{tree}"): tree,
@@ -208,6 +215,10 @@ class TransitionTests(unittest.TestCase):
                                read_git=git, transition_tree=pin or tree)
                 self.assertEqual(history.call_args.args, (m.RETAINED, m.API_RECOVERY_BASE))
                 return result
+        for publisher in (False, True):
+            self.assertEqual(verify(correction=True, publisher=publisher), "legacy-radius" if publisher else "9"*40)
+            with self.assertRaises(ValueError):
+                verify(correction=True, publisher=publisher, extra=b"M\0scripts/other.py\0")
         self.assertEqual(verify(), "9"*40)
         self.assertEqual(verify(publisher=True), "legacy-radius")
         with self.assertRaises(ValueError):
