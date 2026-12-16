@@ -163,7 +163,7 @@ class TransitionTests(unittest.TestCase):
                 changed = (b"M\0scripts/pdfhub-stage-oci.py\0M\0scripts/pdfhub-stage-runtime.py\0"
                            + tooling.replace(b"M\0scripts/tests/", b"M\0scripts/tests/test_pdfhub_stage_oci.py\0"
                                              b"M\0scripts/tests/test_pdfhub_stage_runtime.py\0M\0scripts/tests/"))
-            history = (base+" "+dependency+"\n" if correction else "") + BRIDGE+" "+base
+            history_edges = (base+" "+dependency+"\n" if correction else "") + BRIDGE+" "+base
             def read(*args):
                 if args[0] == "rev-list" and args[-1] == BRIDGE:
                     return (BRIDGE+" "+base).encode()
@@ -184,7 +184,7 @@ class TransitionTests(unittest.TestCase):
             tree = "a"*40
             path = "apps/web/app/globals.css"
             edges = {
-                ("rev-list", "--reverse", "--parents", dependency+".."+BRIDGE): history,
+                ("rev-list", "--reverse", "--parents", dependency+".."+BRIDGE): history_edges,
                 ("rev-list", "--parents", "-n", "1", CANDIDATE): CANDIDATE+" "+BRIDGE,
                 ("rev-parse", "HEAD"): CANDIDATE,
                 ("rev-parse", BRIDGE+"^{tree}"): tree,

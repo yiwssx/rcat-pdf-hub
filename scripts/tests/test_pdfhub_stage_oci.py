@@ -101,15 +101,38 @@ def sign(path, private):
                     "-out", str(path.with_suffix(".sig")), str(path)], check=True, capture_output=True)
 
 
-@contextmanager
-def historical_custody(root, runtime):
-    """Recreate the old wire format independently of fresh admission, entirely offline."""
-    oci = runtime.oci
+def signing_pair(root):
     private, public = root/"test.pem", root/"public.pem"
     subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
                     "-out", str(private)], capture_output=True, check=True)
     subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)],
                    capture_output=True, check=True)
+    return private, public
+
+
+def signed_successor(oci, root, private, key, tip, reservation, **scope):
+    source = reservation["source"]
+    directory = root/("pdfhub-stage-web-"+source[:12]+"-fixture")
+    directory.mkdir(mode=0o700)
+    fixture(directory/"web.oci.tar", source_sha=source)
+    receipt = oci.write_web_update(directory, key, source, reservation["run_id"], next_pilot=True, predecessor=tip)
+    sign(receipt, private)
+    binding = dict(kind="rcat.pdfhub.web.next-admission.v1", reservation=reservation, candidate=directory.name,
+                   receipt_sha256=oci.sha256_path(receipt), signature_sha256=oci.sha256_path(receipt.with_suffix(".sig")),
+                   **scope)
+    path = directory/"web-next-admission.json"
+    path.write_bytes(as_json(binding))
+    sign(path, private)
+    for file in directory.iterdir():
+        file.chmod(0o600)
+    return directory, binding
+
+
+@contextmanager
+def historical_custody(root, runtime):
+    """Recreate the old wire format independently of fresh admission, entirely offline."""
+    oci = runtime.oci
+    private, public = signing_pair(root)
     intake = root/"intake"
     old = intake/"pdfhub-web-92fc7f968cad-7at8tqq7"/"web-replacement.json"
     old.parent.mkdir(parents=True)
@@ -273,48 +296,35 @@ class StagingOciTests(unittest.TestCase):
                     stage.verify_web_replacement(root, pub)
 
     def test_signed_web_builder_predecessor_chain(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(stage,"verify_web_update") as verify, \
-             patch.object(stage.subprocess,"run") as check:
-            root=Path(folder)
-            def put(path,data):
-                path.write_bytes(data)
-                path.chmod(0o600)
-            key=root/"fixture-public"
-            put(key,b"fixture")
-            check.return_value.returncode=0
-            check.return_value.stdout=b"Verified OK"
-            tip=stage.web_anchor()
-            with patch.object(stage,"WEB_SIGNER_KEY_SHA",stage.sha256_path(key)):
-                for i,c in enumerate("ab",1):
-                    source=c*40
-                    directory=root/("pdfhub-stage-web-"+source[:12]+"-fixture")
-                    directory.mkdir(mode=0o700)
-                    before=tip["source"]
-                    marker=root/("web-next-build-"+before+".attempt.json")
-                    reservation=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=before,
-                                     source=source,run_id=i,bridge=before,deployment_authorized=False,
-                                     artifact_id=200+i,wrapper_digest="sha256:"+"d"*64)
-                    put(marker,as_json(reservation))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            private, key = signing_pair(root)
+            tip = stage.web_anchor()
+            bridge = "e"*40
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(key)):
+                for i, c in enumerate("ab", 1):
+                    source = c*40
+                    marker = root/("web-next-build-"+tip["source"]+".attempt.json")
+                    reservation = dict(kind="rcat.pdfhub.web.next-build.attempt.v1", baseline=tip["source"],
+                                       source=source, run_id=i, bridge=bridge if i == 1 else tip["source"],
+                                       deployment_authorized=False, artifact_id=200+i, wrapper_digest="sha256:"+"d"*64)
+                    marker.write_bytes(as_json(reservation))
+                    marker.chmod(0o600)
                     with self.assertRaises(stage.EvidenceError):
-                        stage.published_predecessor(root,key,source)
-                    for name in ("web.oci.tar","web-replacement.json","web-replacement.sig","web-next-admission.sig"):
-                        put(directory/name,source.encode())
-                    digest=hashlib.sha256(source.encode()).hexdigest()
-                    binding=dict(kind="rcat.pdfhub.web.next-admission.v1",reservation=reservation,
-                                 candidate=directory.name,receipt_sha256=digest,signature_sha256=digest,
-                                 issued_at="2026-12-09T00:00:00Z",expires_at="2026-12-10T00:00:00Z")
-                    put(directory/"web-next-admission.json",as_json(binding))
-                    verify.side_effect=lambda d,k,s,r,**kw:{"image":{"image_manifest_digest":"sha256:"+s[0]*64}}
-                    observed=stage.published_predecessor(root,key,source)
-                    self.assertEqual(verify.call_args.kwargs["predecessor"],tip)
-                    self.assertEqual(observed["source"],source)
-                    self.assertEqual(stage.published_predecessor(root,key,None,first_bridge=stage.web_anchor()["source"]),observed)
+                        stage.published_predecessor(root, key, source)
+                    directory, binding = signed_successor(stage, root, private, key, tip, reservation,
+                                                         issued_at="2026-12-09T00:00:00Z",
+                                                         expires_at="2026-12-10T00:00:00Z")
+                    tip = stage.published_predecessor(root, key, source)
+                    self.assertEqual(tip["source"], source)
+                    self.assertEqual(tip["receipt_sha256"], binding["receipt_sha256"])
+                    self.assertEqual(stage.published_predecessor(root, key, None, first_bridge=bridge), tip)
                     with self.assertRaises(stage.EvidenceError):
-                        stage.published_predecessor(root,key,None,first_bridge="f"*40)
-                    tip=observed
-                check.return_value.returncode=1
-                with self.assertRaises(stage.EvidenceError):
-                    stage.published_predecessor(root,key,source)
+                        stage.published_predecessor(root, key, None, first_bridge="f"*40)
+                sig = directory/"web-next-admission.sig"
+                sig.write_bytes(sig.read_bytes()+b"extra")
+                with self.assertRaisesRegex(stage.EvidenceError, "binding signature"):
+                    stage.published_predecessor(root, key, source)
 
     def test_healthy_web_update_requires_exact_source_run_and_baseline_signature(self):
         with tempfile.TemporaryDirectory() as folder:

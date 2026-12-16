@@ -327,6 +327,10 @@ class StageRuntimeTests(unittest.TestCase):
                 with self.subTest(path=path.name), self.assertRaises(oci.EvidenceError):
                     oci.verify_web_anchor(directory, key)
                 path.write_bytes(original)
+            signature = receipt.with_suffix(".sig")
+            signature.write_bytes(signature.read_bytes() + b"trailing")
+            with self.assertRaisesRegex(oci.EvidenceError, "signature verification FAIL"):
+                oci.verify_web_anchor(directory, key)
             receipt.write_bytes(raw + b"\n")
             sign(receipt, private)
             with self.assertRaisesRegex(oci.EvidenceError, "receipt differs"):

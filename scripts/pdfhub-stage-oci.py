@@ -374,6 +374,15 @@ def write_web_update(directory: Path, public_key: Path, source: str, run_id: int
     return path
 
 
+def _verify_web_signature(raw, public_key, signature):
+    # dgst may silently truncate an oversized RSA signature to the key size.
+    verified = subprocess.run(
+        ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(public_key),
+         "-sigfile", str(signature), "-pkeyopt", "digest:sha256"],
+        input=hashlib.sha256(raw).digest(), capture_output=True, check=False, timeout=30)
+    return verified.returncode == 0 and verified.stdout.strip() == b"Signature Verified Successfully"
+
+
 def _verified_update_bytes(directory: Path, public_key: Path) -> bytes:
     receipt = directory / "web-replacement.json"
     signature = directory / "web-replacement.sig"
@@ -383,10 +392,7 @@ def _verified_update_bytes(directory: Path, public_key: Path) -> bytes:
     require(0 < receipt.stat().st_size <= 16384 and 0 < signature.stat().st_size <= 16384,
             "Invalid Web update receipt size")
     raw = receipt.read_bytes()
-    verified = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-verify", str(public_key), "-signature", str(signature)],
-        input=raw, capture_output=True, check=False, timeout=30)
-    require(verified.returncode == 0 and b"Verified OK" in verified.stdout, "Web update signature verification FAIL")
+    require(_verify_web_signature(raw, public_key, signature), "Web update signature verification FAIL")
     return raw
 
 
@@ -463,9 +469,7 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None):
         raw=read(directory/"web-next-admission.json")
         signature=directory/"web-next-admission.sig"
         read(signature)
-        check=subprocess.run(["openssl","dgst","-sha256","-verify",str(public_key),"-signature",str(signature)],
-                             input=raw,capture_output=True,check=False,timeout=30)
-        require(check.returncode==0 and check.stdout.strip()==b"Verified OK","Web build binding signature differs")
+        require(_verify_web_signature(raw, public_key, signature), "Web build binding signature differs")
         binding=json.loads(raw)
         receipt=hashlib.sha256(read(directory/"web-replacement.json")).hexdigest()
         extra = set()
