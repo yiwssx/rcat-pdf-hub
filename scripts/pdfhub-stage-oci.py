@@ -337,14 +337,18 @@ def web_update_receipt(directory: Path, public_key: Path, source: str, run_id: i
                 "Invalid Web predecessor")
         base_receipt,base_image=predecessor["receipt_sha256"],predecessor["manifest"]
     require(type(source) is str and re.fullmatch(r"[0-9a-f]{40}", source) is not None
-            and source not in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE)
-            and (not next_pilot or source != NEXT_WEB_BASE_SOURCE)
+            and source not in (SOURCE_SHA, WEB_REPLACEMENT_SOURCE, NEXT_WEB_BASE_SOURCE)
+            and run_id not in (SOURCE_SIGNING_RUN, WEB_REPLACEMENT_RUN, web_anchor()["run_id"])
             and type(run_id) is int and run_id > 0, "Exact new reviewed Web source/run required")
     require(public_key.is_file() and not public_key.is_symlink()
             and sha256_path(public_key) == WEB_SIGNER_KEY_SHA, "Untrusted existing Web signer")
     observed = _inspect_approved_archive(directory / "web.oci.tar", source, approved_web_source=source)
     require(observed["image_manifest_digest"] not in (base_image, NEXT_WEB_BASE_IMAGE, WEB_UPDATE_BASELINE_IMAGE, WEB_BASELINE_IMAGE),
             "Web baseline cannot be replayed")
+    return _web_update_record(source, run_id, base_image, base_receipt, observed)
+
+
+def _web_update_record(source, run_id, base_image, base_receipt, observed):
     return {
         "schema_version": 1,
         "kind": "rcat.pdfhub.private-staging-web-update",
@@ -370,7 +374,7 @@ def write_web_update(directory: Path, public_key: Path, source: str, run_id: int
     return path
 
 
-def verify_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False, predecessor=None) -> dict:
+def _verified_update_bytes(directory: Path, public_key: Path) -> bytes:
     receipt = directory / "web-replacement.json"
     signature = directory / "web-replacement.sig"
     require(all(p.is_file() and not p.is_symlink() for p in (receipt, signature, public_key)),
@@ -383,6 +387,25 @@ def verify_web_update(directory: Path, public_key: Path, source: str, run_id: in
         ["openssl", "dgst", "-sha256", "-verify", str(public_key), "-signature", str(signature)],
         input=raw, capture_output=True, check=False, timeout=30)
     require(verified.returncode == 0 and b"Verified OK" in verified.stdout, "Web update signature verification FAIL")
+    return raw
+
+
+def verify_web_anchor(directory: Path, public_key: Path) -> dict:
+    """Evidence only. No caller-supplied identity, predecessor or admission mode."""
+    raw = _verified_update_bytes(directory, public_key)
+    anchor = web_anchor()
+    require(hashlib.sha256(raw).hexdigest() == anchor["receipt_sha256"], "Web anchor receipt differs")
+    observed = _inspect_approved_archive(directory / "web.oci.tar", anchor["source"],
+                                         approved_web_source=anchor["source"])
+    expected = _web_update_record(anchor["source"], anchor["run_id"], WEB_UPDATE_BASELINE_IMAGE,
+                                  WEB_UPDATE_BASELINE_RECEIPT, observed)
+    require(observed["image_manifest_digest"] == anchor["manifest"] and json.loads(raw) == expected,
+            "Signed Web anchor or archive differs")
+    return expected
+
+
+def verify_web_update(directory: Path, public_key: Path, source: str, run_id: int, *, next_pilot=False, predecessor=None) -> dict:
+    raw = _verified_update_bytes(directory, public_key)
     value = json.loads(raw)
     require(value == web_update_receipt(directory, public_key, source, run_id, next_pilot=next_pilot, predecessor=predecessor),
             "Web update signed receipt or archive differs")

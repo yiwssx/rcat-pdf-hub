@@ -151,7 +151,9 @@ def _reviewed_anchor(anchor, git):
         need(len(edge) == 2 and edge[1] == previous.encode())
         child = edge[0].decode("ascii")
         need(OID.fullmatch(child))
-        if previous == projection.DEPS_437:
+        if previous == projection.DEPS_437 or (
+                previous == projection.TOOLING_438 and
+                git("rev-parse", "--verify", child+":apps/web").strip() == projection.WEB_437.encode()):
             projection.dependency_prefix(child, git)
         else:
             _radius_edge(previous, child, git)

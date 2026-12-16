@@ -1,6 +1,7 @@
 """Small synthetic OCI/SLSA fixtures; does not build images or access Docker."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import io
@@ -93,6 +94,52 @@ def fixture(path: Path, *, with_attest: bool = True, bad_subject: bool = False,
             member = tarfile.TarInfo(name)
             member.size = len(value)
             tf.addfile(member, io.BytesIO(value))
+
+
+def sign(path, private):
+    subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(private),
+                    "-out", str(path.with_suffix(".sig")), str(path)], check=True, capture_output=True)
+
+
+@contextmanager
+def historical_custody(root, runtime):
+    """Recreate the old wire format independently of fresh admission, entirely offline."""
+    oci = runtime.oci
+    private, public = root/"test.pem", root/"public.pem"
+    subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
+                    "-out", str(private)], capture_output=True, check=True)
+    subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)],
+                   capture_output=True, check=True)
+    intake = root/"intake"
+    old = intake/"pdfhub-web-92fc7f968cad-7at8tqq7"/"web-replacement.json"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(as_json({"image": {"image_manifest_digest": oci.WEB_UPDATE_BASELINE_IMAGE}}))
+    pending = intake/"pending-v1"
+    pending.mkdir()
+    directory = pending/"historical"
+    directory.mkdir()
+    archive = directory/"web.oci.tar"
+    source = oci.NEXT_WEB_BASE_SOURCE
+    fixture(archive, source_sha=source)
+    image = oci._inspect_approved_archive(archive, source, approved_web_source=source)
+    receipt = directory/"web-replacement.json"
+    receipt.write_bytes(as_json(dict(
+        schema_version=1, kind="rcat.pdfhub.private-staging-web-update", source_repository=oci.SOURCE_REPO,
+        reviewed_source_sha=source, signed_source_inputs_run_id=47978806387,
+        baseline_receipt_sha256=oci.sha256_path(old), baseline_web_image_id=oci.WEB_UPDATE_BASELINE_IMAGE,
+        operator_public_key_sha256=oci.sha256_path(public), component="web", image=image,
+        staging_only=True, production_unchanged=True)))
+    sign(receipt, private)
+    custody = directory.rename(pending/oci.sha256_path(receipt))
+    for name, manifest in (("replacement", oci.WEB_UPDATE_BASELINE_IMAGE), ("update", image["image_manifest_digest"])):
+        (root/f"stage-web-{name}.json").write_bytes(as_json({"services": {"web": {"image": manifest}}}))
+    def local(path):
+        prefix = Path("/var/lib/rcat-pdfhub-stage-intake")
+        return intake/Path(path).relative_to(prefix) if Path(path).is_relative_to(prefix) else Path(path)
+    with patch.multiple(oci, NEXT_WEB_BASE_IMAGE=image["image_manifest_digest"], NEXT_WEB_BASE_RECEIPT=custody.name,
+                        WEB_UPDATE_BASELINE_RECEIPT=oci.sha256_path(old), WEB_SIGNER_KEY_SHA=oci.sha256_path(public)), \
+         patch.multiple(runtime, STAGE_ROOT=root, STAGE_KEY=public, Path=local):
+        yield custody, public, private
 
 
 class StagingOciTests(unittest.TestCase):

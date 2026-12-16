@@ -735,7 +735,7 @@ def _web_update_chain(next_pilot):
         _protected(custody / name)
     need(oci.sha256_path(custody / "web-replacement.json") == oci.NEXT_WEB_BASE_RECEIPT,
          "Accepted next-pilot Web receipt differs")
-    prior = oci.verify_web_update(custody, STAGE_KEY, oci.NEXT_WEB_BASE_SOURCE, 47978806387)
+    prior = oci.verify_web_anchor(custody, STAGE_KEY)
     need(prior["image"]["image_manifest_digest"] == oci.NEXT_WEB_BASE_IMAGE,
          "Accepted next-pilot image differs")
     return (previous, update), STAGE_ROOT / "stage-web-next-update.json"
