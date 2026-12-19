@@ -85,7 +85,11 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
         need(head()==source and clock()<end)
     need(git("rev-list", "--parents", "-n", "1", source).split() == [source.encode(), base.encode()])
     git("merge-base", "--is-ancestor", BASELINE, base)
-    if exact_source:
+    dependency_tree = os.environ.get("PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE", "")
+    if dependency_tree:
+        need(exact_source == source and baseline == BASELINE)
+        guard._projection().check_dependency_publication(source, base, dependency_tree, git)
+    elif exact_source:
         transition = os.environ.get("PDFHUB_STAGE_TRANSITION_TREE")
         if transition:
             need(baseline == BASELINE)
@@ -208,6 +212,11 @@ def check_window(raw, env, now):
                 "PILOT_BRIDGE","APPROVAL","NEXT_APPROVAL","OUTPUT_ROOT","SIGN_KEY","VERIFY_KEY"):
         name = "PDFHUB_STAGE_" + key
         need([line for line in lines if line.startswith(name+"=")] == [name+"="+env[name]])
+    special = "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE"
+    entries = [line for line in lines if line.startswith(special + "=")]
+    if special in env or entries:
+        need(exact(SHA, env.get(special)) and env[special] != "0"*40
+             and entries == [special + "=" + env[special]])
     need(exact(DIGEST,env["PDFHUB_STAGE_STANDING_DIGEST"])
          and exact(SHA,env["PDFHUB_STAGE_TRANSITION_TREE"])
          and exact(SHA,env["PDFHUB_STAGE_PILOT_BRIDGE"]))
@@ -217,6 +226,7 @@ def check_window(raw, env, now):
 
 def main():
     standing = "PDFHUB_STAGE_STANDING_DIGEST" in os.environ
+    need(standing or "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ)
     if standing:
         standing_window(os.environ, datetime.now(timezone.utc))
     if sys.argv[1:] == ["--check-standing"]:

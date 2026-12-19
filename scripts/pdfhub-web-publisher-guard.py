@@ -138,7 +138,7 @@ def _radius_edge(previous, child, git):
     validate_delta(*(git("cat-file", "blob", oid.decode()) for oid in pair.groups()))
 
 
-def _reviewed_anchor(anchor, git):
+def _reviewed_anchor(anchor, git, *, api=None, current=None, now=None):
     # A renewed window may start at a settled radius successor. It cannot
     # hide another dependency update or a merge between #437 and that tip.
     projection = _projection()
@@ -155,6 +155,18 @@ def _reviewed_anchor(anchor, git):
                 previous == projection.TOOLING_438 and
                 git("rev-parse", "--verify", child+":apps/web").strip() == projection.WEB_437.encode()):
             projection.dependency_prefix(child, git)
+        elif (previous == projection.DEPENDENCY_PUBLICATION_BASE and
+              git("rev-parse", "--verify", child+":apps/web").strip() == projection.WEB_437.encode()):
+            # This historical #440 edge is provenance, not permission to
+            # republish. Its owner merge may predate the live authority window.
+            need(api is not None and OID.fullmatch(current or "") and now is not None)
+            review = api("/pulls/440")
+            pins = dict(PILOT_PR_HEAD=(review.get("head") or {}).get("sha", ""),
+                        PILOT_PR_TREE=git("rev-parse", child+"^{tree}").strip().decode("ascii"))
+            reviewed_merge(pins, child, datetime(1970, 1, 1, tzinfo=timezone.utc),
+                           now, git, lambda path: review if path == "/pulls/440" else api(path),
+                           number=440, current=current)
+            projection.check_dependency_publication(child, previous, pins["PILOT_PR_TREE"], git)
         else:
             _radius_edge(previous, child, git)
         previous = child
@@ -268,9 +280,21 @@ def validate(env, event, git, now, api=None):
          [source.encode("ascii"), base.encode("ascii")])
     if recurring:
         need(not any(env.get(k) for k in ('PILOT_EXACT_SOURCE', 'PILOT_PR_HEAD', 'PILOT_PR_TREE')))
-        _reviewed_anchor(anchor, git)
+        _reviewed_anchor(anchor, git, api=api, current=source, now=now)
         reviewed_main(anchor, base, source, start, now, git, api)
         return "legacy-radius"
+    projection = None
+    if base == "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5" and env.get("PILOT_PR_TREE"):
+        projection = _projection()
+        associated = api("/commits/" + source + "/pulls")
+        need(isinstance(associated, list))
+        approved_head = env.get("PILOT_PR_HEAD", "")
+        matches = [p for p in associated if isinstance(p, dict) and
+                   (p.get("head") or {}).get("sha") == approved_head]
+        need(len(matches) == 1 and type(matches[0].get("number")) is int and matches[0]["number"] > 0)
+        reviewed_merge(env, source, start, now, git, api, number=matches[0]["number"])
+        projection.check_dependency_publication(source, base, env["PILOT_PR_TREE"], git)
+        return "merged-pr"
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
     if any(env.get(k, "") for k in ("PILOT_PR_HEAD", "PILOT_PR_TREE")):
         reviewed = {RECOVERY_BASE: RECOVERY_PR, CI_RECOVERY_BASE: CI_RECOVERY_PR,
@@ -307,7 +331,7 @@ def main():
     if mode in ("merged-pr", "legacy-radius"):
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(mode == "legacy-radius" or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))):
+                                   require_web_smoke=(mode == "legacy-radius" or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE, "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5"))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)

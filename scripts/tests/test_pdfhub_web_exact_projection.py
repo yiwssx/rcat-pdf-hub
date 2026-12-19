@@ -260,5 +260,30 @@ class TransitionTests(unittest.TestCase):
                 verify(**bad)
 
 
+    def test_exact_dependency_publication_requires_approved_tree_and_unchanged_web(self):
+        from unittest.mock import patch
+        base, source, tree = m.DEPENDENCY_PUBLICATION_BASE, "a" * 40, "b" * 40
+        paths = sorted(m.DEPENDENCY_PUBLICATION_TOOLING)
+        prefix = b"".join(b"M\0" + p + b"\0" for p in paths)
+        fixture = {
+            ("rev-list", "--parents", "-n", "1", source): f"{source} {base}\n".encode(),
+            ("rev-parse", base + "^{tree}"): m.DEPENDENCY_PUBLICATION_BASE_TREE.encode(),
+            ("rev-parse", source + "^{tree}"): tree.encode(),
+            ("rev-parse", "--verify", source + ":apps/web"): m.WEB_437.encode(),
+            ("diff", "--no-renames", "--name-status", "-z", base, source, "--"): prefix,
+        }
+        with patch.object(m, "dependency_prefix", return_value=m.WEB_437):
+            self.assertEqual(m.check_dependency_publication(source, base, tree, lambda *a: fixture[a]), m.WEB_437)
+            for key, bad in (
+                (("rev-list", "--parents", "-n", "1", source), f"{source} {base} {tree}".encode()),
+                (("rev-parse", source + "^{tree}"), b"c"*40),
+                (("rev-parse", "--verify", source + ":apps/web"), b"c"*40),
+                (("diff", "--no-renames", "--name-status", "-z", base, source, "--"), prefix + b"M\0apps/api/app.py\0"),
+            ):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    m.check_dependency_publication(source, base, tree,
+                        lambda *a: bad if a == key else fixture[a])
+
+
 if __name__ == "__main__":
     unittest.main()
