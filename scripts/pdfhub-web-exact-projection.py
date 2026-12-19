@@ -158,6 +158,42 @@ def dependency_prefix(bridge, read_git):
     return WEB_437
 
 
+# Genuine reviewed #437 Web delta carried by an exact publication-contract edge.
+DEPENDENCY_PUBLICATION_BASE = "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5"
+DEPENDENCY_PUBLICATION_BASE_TREE = "7275253e91b195ea50dbe11d0cbea26f2d6f0fa0"
+DEPENDENCY_PUBLICATION_TOOLING = frozenset((
+    b"scripts/pdfhub-web-exact-projection.py",
+    b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/pdfhub-web-discover.py",
+    b"scripts/pdfhub-stage-web-candidate.sh",
+    b"scripts/tests/test_pdfhub_web_exact_projection.py",
+))
+
+
+def check_dependency_publication(source, bridge, approved_tree, read_git=git):
+    require(bridge == DEPENDENCY_PUBLICATION_BASE and
+            isinstance(source, str) and re.fullmatch("[a-f0-9]{40}", source)
+            and source not in (bridge, "0"*40) and isinstance(approved_tree, str)
+            and re.fullmatch("[a-f0-9]{40}", approved_tree) and approved_tree != "0"*40,
+            "exact dependency publication pins required")
+    require(read_git("rev-list", "--parents", "-n", "1", source).split() ==
+            [source.encode(), bridge.encode()]
+            and read_git("rev-parse", bridge+"^{tree}").strip() ==
+            DEPENDENCY_PUBLICATION_BASE_TREE.encode()
+            and read_git("rev-parse", source+"^{tree}").strip() == approved_tree.encode(),
+            "exact dependency publication tree/parent differs")
+    require(dependency_prefix(bridge, read_git) == WEB_437
+            and read_git("rev-parse", "--verify", source+":apps/web").strip() == WEB_437.encode(),
+            "reviewed #437 Web projection changed")
+    diff = read_git("diff", "--no-renames", "--name-status", "-z", bridge, source, "--")
+    fields = diff[:-1].split(b"\0")
+    require(diff.endswith(b"\0") and len(fields) == 2*len(DEPENDENCY_PUBLICATION_TOOLING)
+            and fields[::2] == [b"M"]*len(DEPENDENCY_PUBLICATION_TOOLING)
+            and set(fields[1::2]) == DEPENDENCY_PUBLICATION_TOOLING,
+            "unexpected dependency publication tooling edge")
+    return WEB_437
+
+
 def check(candidate, bridge, *, expected_source, expected_bridge, read_git=git,
           fetch_review=False, transition_tree=""):
     """Compare externally pinned full SHA pair with exact historical projections.

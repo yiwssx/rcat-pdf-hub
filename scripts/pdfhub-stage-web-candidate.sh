@@ -231,7 +231,12 @@ if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branc
     raise SystemExit("Exact authorized signed source run/artifact mismatch")
 PIN_CHECK
     git merge-base --is-ancestor "$baseline_source" "$SOURCE" || die "Not a descendant of accepted Web source"
-    if [[ "$mode" == next && -n "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]; then
+    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+        [[ "$mode" == next && "$standing" == 1 ]] || die "Protected dependency publication only"
+        # The exact projection is already part of discovery; re-run the same
+        # trusted entrypoint at this verification boundary, before building.
+        check_next_publication
+    elif [[ "$mode" == next && -n "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]; then
         # Private approval is fixed by the existing operator environment, not
         # the source archive/build input. Re-check the exact Web projection
         # here before verifying/signing any image. Other modes stay unchanged.

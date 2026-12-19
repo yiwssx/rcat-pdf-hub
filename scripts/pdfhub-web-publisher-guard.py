@@ -271,6 +271,18 @@ def validate(env, event, git, now, api=None):
         _reviewed_anchor(anchor, git)
         reviewed_main(anchor, base, source, start, now, git, api)
         return "legacy-radius"
+    projection = None
+    if base == "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5" and env.get("PILOT_PR_TREE"):
+        projection = _projection()
+        associated = api("/commits/" + source + "/pulls")
+        need(isinstance(associated, list))
+        approved_head = env.get("PILOT_PR_HEAD", "")
+        matches = [p for p in associated if isinstance(p, dict) and
+                   (p.get("head") or {}).get("sha") == approved_head]
+        need(len(matches) == 1 and type(matches[0].get("number")) is int and matches[0]["number"] > 0)
+        reviewed_merge(env, source, start, now, git, api, number=matches[0]["number"])
+        projection.check_dependency_publication(source, base, env["PILOT_PR_TREE"], git)
+        return "merged-pr"
     approved_source = env.get("PILOT_EXACT_SOURCE", "")
     if any(env.get(k, "") for k in ("PILOT_PR_HEAD", "PILOT_PR_TREE")):
         reviewed = {RECOVERY_BASE: RECOVERY_PR, CI_RECOVERY_BASE: CI_RECOVERY_PR,
@@ -307,7 +319,7 @@ def main():
     if mode in ("merged-pr", "legacy-radius"):
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(mode == "legacy-radius" or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE))):
+                                   require_web_smoke=(mode == "legacy-radius" or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE, "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5"))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
