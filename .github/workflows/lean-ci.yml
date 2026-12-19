@@ -56,6 +56,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_publisher_guard.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_exact_projection.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_discover.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_build_deadline.py'
 
       - name: Validate changed operator scripts and Compose rules
         if: steps.scope.outputs.ops == 'true'

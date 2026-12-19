@@ -24,6 +24,29 @@ if [[ -v PDFHUB_STAGE_STANDING_DIGEST ]]; then
     python3 -I -B scripts/pdfhub-web-discover.py --check-standing
     standing=1
 fi
+deadline_check() {
+    local info
+    info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py "$@")"
+    read -r deadline_seconds deadline_seal <<<"$info"
+    [[ "$deadline_seconds" =~ ^[1-9][0-9]{0,3}$ && "$deadline_seal" =~ ^[a-f0-9]{64}$ ]] || die "Invalid deadline proof"
+    [[ -z "${PDFHUB_BUILD_WINDOW_SEAL:-}" || "$deadline_seal" == "$PDFHUB_BUILD_WINDOW_SEAL" ]] || die "Private deadline enrollment changed"
+}
+deadline_recheck() {
+    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+        deadline_check "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$PDFHUB_BUILD_WINDOW_SEAL"
+    fi
+}
+if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+    [[ "$standing" == 1 && $# == 1 && "$1" == --discover-next-private-engine ]] || die "Bounded private deadline mode only"
+    deadline_check
+    if [[ "$(readlink -f "/proc/$PPID/exe")" != /usr/bin/timeout ]]; then
+        # Leave time for the TERM/EXIT cleanup path; the sibling engine also
+        # has an independently enforced service runtime limit.
+        export PDFHUB_BUILD_WINDOW_SEAL="$deadline_seal"
+        exec /usr/bin/timeout --signal=TERM --kill-after=10s "$((deadline_seconds - 15))s" /bin/bash "$ROOT/scripts/pdfhub-stage-web-candidate.sh" "$@"
+    fi
+    [[ "${PDFHUB_BUILD_WINDOW_SEAL:-}" =~ ^[a-f0-9]{64}$ ]] || die "Bounded parent proof absent"
+fi
 discover_next() {
     python3 -B scripts/pdfhub-web-discover.py "${bridge:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}"
 }
@@ -97,6 +120,7 @@ if not (type(v) is dict and v.get("source")==sys.argv[2]
 DISCOVERY_CHECK
 }
 check_next_publication
+deadline_recheck
 context=pdfhub-stage
 builder=pdfhub-stage-builder
 out="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}"
@@ -168,8 +192,16 @@ start_private_engine() {
     engine_unit="rcat-pdfhub-${engine_work##*/}"
     sock="$engine_work/docker.sock"
     [[ "$(systemctl --user show "$engine_unit.service" -p LoadState --value)" == not-found ]] || die "Fresh engine unit required"
+    local -a deadline_unit=() engine_launch=(systemd-run)
+    local engine_seconds=0 unit_object
+    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+        deadline_recheck
+        engine_seconds=$((deadline_seconds - 25))
+        deadline_unit=(--property="RuntimeMaxSec=${engine_seconds}s" --property=TimeoutStartSec=12s --property=TimeoutStopSec=10s --property=Type=simple --property=NotifyAccess=none --property=Restart=no)
+        engine_launch=(/usr/bin/timeout --signal=TERM --kill-after=1s 12s systemd-run)
+    fi
     engine_attempted=1
-    systemd-run --user --unit="$engine_unit" --property=Delegate=yes --property=MemoryMax=5G --property=CPUQuota=300% --property=KillMode=control-group \
+    "${engine_launch[@]}" --user --unit="$engine_unit" --property=Delegate=yes --property=MemoryMax=5G --property=CPUQuota=300% --property=KillMode=control-group "${deadline_unit[@]}" \
         --setenv="PATH=$PATH" --setenv="XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \
         --setenv="DOCKERD_ROOTLESS_ROOTLESSKIT_STATE_DIR=$engine_work/rootlesskit" \
         --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS= --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=true \
@@ -184,6 +216,15 @@ start_private_engine() {
     [[ "$(systemctl --user show "$engine_unit.service" -p MemoryMax --value)" == 5368709120 ]] || die "Engine memory limit missing"
     [[ "$(systemctl --user show "$engine_unit.service" -p CPUQuotaPerSecUSec --value)" == 3s ]] || die "Engine CPU limit missing"
     [[ "$(systemctl --user show "$engine_unit.service" -p KillMode --value)" == control-group ]] || die "Engine cleanup boundary missing"
+    if (( engine_seconds > 0 )); then
+        unit_object="$(busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager GetUnit s "$engine_unit.service")"
+        [[ "$unit_object" =~ ^o\ \"(/org/freedesktop/systemd1/unit/[a-zA-Z0-9_]+)\"$ ]] || die "Private engine unit identity missing"
+        unit_object="${BASH_REMATCH[1]}"
+        [[ "$(busctl --user get-property org.freedesktop.systemd1 "$unit_object" org.freedesktop.systemd1.Service RuntimeMaxUSec)" == "t $((engine_seconds * 1000000))" ]] || die "Engine runtime limit missing"
+        [[ "$(busctl --user get-property org.freedesktop.systemd1 "$unit_object" org.freedesktop.systemd1.Service TimeoutStartUSec)" == "t 12000000" ]] || die "Engine start limit missing"
+        [[ "$(busctl --user get-property org.freedesktop.systemd1 "$unit_object" org.freedesktop.systemd1.Service TimeoutStopUSec)" == "t 10000000" ]] || die "Engine stop limit missing"
+        deadline_recheck
+    fi
     docker context create "$context" --docker "host=unix://$sock"
     docker --context "$context" buildx create --name "$builder" --driver docker-container --driver-opt memory=5g,memory-swap=5g,cpu-period=100000,cpu-quota=300000,restart-policy=no "$context"
     docker --context "$context" buildx inspect "$builder" --bootstrap
@@ -208,6 +249,8 @@ else
 fi
 work="$(mktemp -d "$out/.web-source-XXXXXX")"
 trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 if [[ "$mode" != repair ]]; then
     gh api "repos/$REPO/actions/runs/$RUN" > "$work/run.json"
     gh api "repos/$REPO/actions/artifacts/$ARTIFACT" > "$work/artifact.json"
@@ -339,6 +382,7 @@ else
     python3 scripts/pdfhub-stage-oci.py web-receipt "$candidate" "$pub" >/dev/null
 fi
 if [[ "$standing" == 1 ]]; then check_next_publication; fi
+deadline_recheck
 openssl dgst -sha256 -sign "$priv" -out "$candidate/web-replacement.sig" "$candidate/web-replacement.json"
 chmod 600 "$candidate/web-replacement.sig"
 if [[ "$mode" == next ]]; then
@@ -347,6 +391,7 @@ if [[ "$mode" == next ]]; then
         # Never expose an admissible binding if the private engine did not stop.
         stop_private_engine || die "Private engine cleanup unconfirmed; preserve attempt"
     fi
+    deadline_recheck
     # Bind the completed signed Web receipt to the independently enrolled
     # bridge/window and the exact one-use build reservation. Publish the
     # binding signature LAST; L3 never admits incomplete builder output.
@@ -379,10 +424,12 @@ with (candidate/"web-next-admission.json").open("xb") as f:
     f.flush();os.fsync(f.fileno())
 ENROLLMENT_BINDING
     check_next_publication
+    deadline_recheck
     openssl dgst -sha256 -sign "$priv" -out "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
     chmod 600 "$candidate/.web-next-admission.sig"
     openssl dgst -sha256 -verify "$pub" -signature "$candidate/.web-next-admission.sig" "$candidate/web-next-admission.json"
     if [[ "$standing" == 1 ]]; then python3 -I -B scripts/pdfhub-web-discover.py --check-standing; fi
+    deadline_recheck
     python3 -B - "$candidate" <<'PUBLISH_BINDING'
 import os,sys
 from pathlib import Path
