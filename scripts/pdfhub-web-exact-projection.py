@@ -168,6 +168,7 @@ DEPENDENCY_PUBLICATION_TOOLING = frozenset((
     b"scripts/pdfhub-stage-web-candidate.sh",
     b"scripts/tests/test_pdfhub_web_exact_projection.py",
     b"scripts/tests/test_pdfhub_stage_runtime.py",
+    b"scripts/tests/test_pdfhub_web_publisher_guard.py",
 ))
 
 

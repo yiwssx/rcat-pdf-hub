@@ -281,5 +281,46 @@ class ReviewedMainTests(unittest.TestCase):
             check()
 
 
+class DependencyPublicationHistoryTests(unittest.TestCase):
+    def test_renewed_anchor_authenticates_only_exact_440_then_normal_radius(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        base, tool, ce, fixed, radius, live, prhead, tree, web = (c*40 for c in "123456789")
+        projection = SimpleNamespace(DEPS_437=base, TOOLING_438=tool,
+            DEPENDENCY_PUBLICATION_BASE=ce, WEB_437=web,
+            dependency_prefix=Mock(), check_dependency_publication=Mock())
+        repo = dict(id=guard.REPOSITORY_ID, full_name=guard.REPOSITORY, private=False)
+        pr = dict(number=440, state="closed", merged=True, draft=False,
+                  merge_commit_sha=fixed, merged_by={"id": guard.OWNER_ID},
+                  merged_at="2026-12-07T09:00:00Z", head={"sha": prhead, "repo": repo},
+                  base={"ref": "main", "repo": repo})
+        git = {
+            ("rev-list","--reverse","--parents",base+".."+radius):
+                f"{tool} {base}\n{ce} {tool}\n{fixed} {ce}\n{radius} {fixed}\n".encode(),
+            ("rev-parse","--verify",ce+":apps/web"): web.encode(),
+            ("rev-parse","--verify",fixed+":apps/web"): web.encode(),
+            ("rev-parse",fixed+"^{tree}"): tree.encode(),
+        }
+        api = {"/pulls/440": pr, "/git/commits/"+prhead: {"sha": prhead, "tree": {"sha": tree}},
+               "/git/ref/heads/main":{"object":{"sha":live}}}
+        with patch.object(guard, "_projection", return_value=projection), patch.object(guard, "_radius_edge") as delta:
+            def invoke():
+                guard._reviewed_anchor(radius, lambda *a: git[a], api=api.__getitem__,
+                                       current=live, now=NOW)
+            invoke()
+            projection.check_dependency_publication.assert_called_once_with(fixed, ce, tree, unittest.mock.ANY)
+            delta.assert_called_once_with(fixed, radius, unittest.mock.ANY)
+            for field, invalid in (("merged_by", {"id": 1}), ("merge_commit_sha", "a"*40),
+                                   ("merged_at", "2026-12-09T09:00:00Z")):
+                old = pr[field]
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    pr[field] = invalid
+                    invoke()
+                pr[field] = old
+            api["/git/commits/"+prhead]["tree"]["sha"] = "a"*40
+            with self.assertRaises(ValueError):
+                invoke()
+
+
 if __name__ == "__main__":
     unittest.main()
