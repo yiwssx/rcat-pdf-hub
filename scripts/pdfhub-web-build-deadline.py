@@ -8,7 +8,7 @@ import re
 import stat
 import sys
 
-FILE = Path("/etc/rcat-stage-exec/pdf-web-build-window.json")
+FILE = Path("/etc/cron.d/.rcat-pdfhub-web-build-window.json")
 
 
 def need(ok):

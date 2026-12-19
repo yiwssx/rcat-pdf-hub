@@ -15,6 +15,7 @@ spec.loader.exec_module(guard)
 
 class DeadlineTests(unittest.TestCase):
     def test_exact_window_and_seal(self):
+        self.assertEqual(str(guard.FILE), "/etc/cron.d/.rcat-pdfhub-web-build-window.json")
         q = dict(kind="rcat.pdfhub.web.private-build-window.v1", repository_id=1343419944,
                  source="a"*40, run_id=1, artifact_id=2, wrapper_digest="sha256:"+"b"*64,
                  standing_digest="sha256:"+"c"*64, tree="d"*40,
@@ -39,7 +40,7 @@ class DeadlineTests(unittest.TestCase):
         script = ROOT/"scripts/pdfhub-stage-web-candidate.sh"
         subprocess.run(["bash","-n",str(script)], check=True)
         b = script.read_text()
-        for token in ("--kill-after=10s", 'RuntimeMaxSec=${engine_seconds}s', "RuntimeMaxUSec",
+        for token in ("--kill-after=10s", 'RuntimeMaxSec=${engine_seconds}s', "RuntimeMaxUSec", '12s systemd-run',
                       "TimeoutStopUSec", "stop_private_engine", "trap cleanup EXIT", "trap 'exit 143' TERM"):
             self.assertIn(token, b)
         self.assertIn("deadline_recheck\nopenssl dgst -sha256 -sign", b)

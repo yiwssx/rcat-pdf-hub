@@ -192,15 +192,16 @@ start_private_engine() {
     engine_unit="rcat-pdfhub-${engine_work##*/}"
     sock="$engine_work/docker.sock"
     [[ "$(systemctl --user show "$engine_unit.service" -p LoadState --value)" == not-found ]] || die "Fresh engine unit required"
-    local -a deadline_unit=()
+    local -a deadline_unit=() engine_launch=(systemd-run)
     local engine_seconds=0 unit_object
     if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         deadline_recheck
         engine_seconds=$((deadline_seconds - 25))
-        deadline_unit=(--property="RuntimeMaxSec=${engine_seconds}s" --property=TimeoutStopSec=10s --property=NotifyAccess=none --property=Restart=no)
+        deadline_unit=(--property="RuntimeMaxSec=${engine_seconds}s" --property=TimeoutStartSec=12s --property=TimeoutStopSec=10s --property=Type=simple --property=NotifyAccess=none --property=Restart=no)
+        engine_launch=(/usr/bin/timeout --signal=TERM --kill-after=1s 12s systemd-run)
     fi
     engine_attempted=1
-    systemd-run --user --unit="$engine_unit" --property=Delegate=yes --property=MemoryMax=5G --property=CPUQuota=300% --property=KillMode=control-group "${deadline_unit[@]}" \
+    "${engine_launch[@]}" --user --unit="$engine_unit" --property=Delegate=yes --property=MemoryMax=5G --property=CPUQuota=300% --property=KillMode=control-group "${deadline_unit[@]}" \
         --setenv="PATH=$PATH" --setenv="XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \
         --setenv="DOCKERD_ROOTLESS_ROOTLESSKIT_STATE_DIR=$engine_work/rootlesskit" \
         --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS= --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=true \
@@ -220,6 +221,7 @@ start_private_engine() {
         [[ "$unit_object" =~ ^o\ \"(/org/freedesktop/systemd1/unit/[a-zA-Z0-9_]+)\"$ ]] || die "Private engine unit identity missing"
         unit_object="${BASH_REMATCH[1]}"
         [[ "$(busctl --user get-property org.freedesktop.systemd1 "$unit_object" org.freedesktop.systemd1.Service RuntimeMaxUSec)" == "t $((engine_seconds * 1000000))" ]] || die "Engine runtime limit missing"
+        [[ "$(busctl --user get-property org.freedesktop.systemd1 "$unit_object" org.freedesktop.systemd1.Service TimeoutStartUSec)" == "t 12000000" ]] || die "Engine start limit missing"
         [[ "$(busctl --user get-property org.freedesktop.systemd1 "$unit_object" org.freedesktop.systemd1.Service TimeoutStopUSec)" == "t 10000000" ]] || die "Engine stop limit missing"
         deadline_recheck
     fi
