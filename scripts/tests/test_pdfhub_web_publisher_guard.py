@@ -269,8 +269,8 @@ class ReviewedMainTests(unittest.TestCase):
             return guard.reviewed_main(anchor,prior,source,start,now,git,api.__getitem__,product=product)
         self.assertEqual(check(),2)
         changed = rows.replace(guard.PATH, b"apps/web/app/(workspace)/[id]/page.tsx")
-        added = b":000000 100644 " + b"0"*40 + b"c"*40 + b" A\0apps/web/components/banner.tsx\0"
-        deleted = b":100644 000000 " + b"b"*40 + b"0"*40 + b" D\0apps/web/lib/unused.ts\0"
+        added = b":000000 100644 " + b"0"*40 + b" " + b"c"*40 + b" A\0apps/web/components/banner.tsx\0"
+        deleted = b":100644 000000 " + b"b"*40 + b" " + b"0"*40 + b" D\0apps/web/lib/unused.ts\0"
         self.assertEqual(check(change=changed+added+deleted, product=True),2)
         with self.assertRaises(ValueError):
             check(change=changed)
