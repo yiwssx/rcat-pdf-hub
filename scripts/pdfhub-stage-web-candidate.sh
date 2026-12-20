@@ -42,6 +42,7 @@ fi
 [[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
 bridge="${PDFHUB_STAGE_PILOT_BRIDGE:-}"
 standing=0
+recovery_mode=ORDINARY
 if [[ -v PDFHUB_STAGE_STANDING_DIGEST ]]; then
     [[ $# == 1 && ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Standing discovery only"
     python3 -I -B scripts/pdfhub-web-discover.py --check-standing
@@ -76,7 +77,12 @@ if [[ $# != 0 ]]; then
         # after a completed OR partial one-use attempt. Atomic reservation
         # below still arbitrates simultaneous first polls.
         existing_attempt="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}/web-next-build-${baseline_source}.attempt.json"
-        [[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"
+        if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+            recovery_mode="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-check "$baseline_source")"
+        fi
+        if [[ "$recovery_mode" != RECOVERY ]]; then
+            [[ "$recovery_mode" == ORDINARY && ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"
+        fi
         metadata="$(discover_next)"
         if [[ "$metadata" == null ]]; then
             echo "PDFHUB_WEB_BUILD=WAITING_ELIGIBLE_PUBLICATION"
@@ -361,7 +367,12 @@ echo "PDFHUB_WEB_SOURCE_ATTESTATION=PASS"
 # while the source archive was being retrieved/verified.
 check_next_publication
 if [[ "$mode" == next ]]; then
-    python3 -B scripts/pdfhub-web-discover.py --reserve-next-build "$out" "$bridge" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
+    if [[ "$recovery_mode" == RECOVERY ]]; then
+        [[ "$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-reserve "$baseline_source" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER")" == RECOVERY ]] || die "Exact recovery reservation refused"
+        echo "PDFHUB_WEB_BUILD_RECOVERY=RESERVED"
+    else
+        python3 -B scripts/pdfhub-web-discover.py --reserve-next-build "$out" "$bridge" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
+    fi
 fi
 if [[ "$private_engine" == 1 ]]; then
     # No engine startup until exact source verification and durable one-use reservation.
@@ -398,6 +409,9 @@ if [[ "$mode" == next ]]; then
         stop_private_engine || die "Private engine cleanup unconfirmed; preserve attempt"
     fi
     deadline_recheck
+    if [[ "$recovery_mode" == RECOVERY ]]; then
+        [[ "$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-verify "$baseline_source" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "${candidate##*/}")" == RECOVERY ]] || die "Exact recovery binding refused"
+    fi
     # Bind the completed signed Web receipt to the independently enrolled
     # bridge/window and the exact one-use build reservation. Publish the
     # binding signature LAST; L3 never admits incomplete builder output.

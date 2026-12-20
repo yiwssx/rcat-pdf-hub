@@ -72,6 +72,81 @@ class DeadlineTests(unittest.TestCase):
         with patch.object(Path, "resolve", return_value=Path("/tmp/timeout")), self.assertRaises(ValueError):
             guard.trusted_timeout_path()
 
+    def test_exact_one_use_recovery(self):
+        source, run, artifact, wrapper = guard.RECOVERY_PINS
+        now = datetime(2026,12,20,4,tzinfo=timezone.utc)
+        def window(**updates):
+            q = dict(kind="rcat.pdfhub.web.private-build-window.v1", repository_id=1343419944,
+                     source=source, run_id=run, artifact_id=artifact, wrapper_digest=wrapper,
+                     standing_digest="sha256:"+"c"*64, tree=guard.RECOVERY_TREE,
+                     issued_at="2026-12-20T03:30:00Z", expires_at="2026-12-20T05:30:00Z",
+                     recovery=guard.RECOVERY)
+            q.update(updates)
+            return q
+        with tempfile.TemporaryDirectory() as tmp:
+            home=Path(tmp); output=home/"rcat-pdfhub-stage/output"
+            output.mkdir(parents=True,mode=0o700)
+            env=dict(HOME=tmp, PDFHUB_STAGE_OUTPUT_ROOT=str(output),
+                     PDFHUB_STAGE_STANDING_DIGEST="sha256:"+"c"*64,
+                     PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE=guard.RECOVERY_TREE,
+                     PDFHUB_STAGE_PILOT_BRIDGE=guard.RECOVERY_BRIDGE,
+                     PDFHUB_STAGE_PILOT_ISSUED_AT="2026-12-19T01:00:32Z",
+                     PDFHUB_STAGE_PILOT_EXPIRES_AT="2027-01-18T01:00:32Z")
+            pins=[guard.RECOVERY_BASELINE,source,str(run),str(artifact),wrapper]
+            prefix="web-next-build-"+guard.RECOVERY_BASELINE
+            origin=output/(prefix+".attempt.json")
+            marker=output/(prefix+".recovery-attempt.json")
+            raw_original=json.dumps(dict(kind="rcat.pdfhub.web.next-build.attempt.v1",
+                                         baseline=guard.RECOVERY_BASELINE,bridge=guard.RECOVERY_BRIDGE,
+                                         source=source,run_id=run,artifact_id=artifact,wrapper_digest=wrapper,
+                                         deployment_authorized=False),sort_keys=True,separators=(",",":")).encode()
+            self.assertEqual(hashlib.sha256(raw_original).hexdigest(),guard.RECOVERY["attempt_sha256"])
+            origin.write_bytes(raw_original); origin.chmod(0o600)
+            def call(action, args, q=None, t=now):
+                raw=json.dumps(window() if q is None else q).encode()
+                env["PDFHUB_BUILD_WINDOW_SEAL"]=hashlib.sha256(raw).hexdigest()
+                return guard.recovery_action(action,raw,env,args,t)
+            ordinary=window(); ordinary.pop("recovery")
+            self.assertEqual(call("check",pins[:1],ordinary),"ORDINARY")
+            self.assertFalse(marker.exists())
+            for bad in (window(recovery=dict(guard.RECOVERY,kind="retry")),
+                        window(recovery=dict(guard.RECOVERY,attempt_sha256="0"*64)),
+                        window(recovery=dict(guard.RECOVERY,prior_window_sha256="0"*64)),
+                        window(recovery=dict(guard.RECOVERY,prior_log_sha256="0"*64)),
+                        window(source="e"*40), window(run_id=run+1), window(artifact_id=artifact+1),
+                        window(issued_at="2026-12-20T02:59:41Z",expires_at="2026-12-20T04:59:41Z")):
+                with self.assertRaises(ValueError):
+                    call("check",pins[:1],bad)
+            with self.assertRaises(ValueError):
+                call("check",pins[:1],t=now+timedelta(hours=2))
+            with self.assertRaises(ValueError):
+                call("reserve",pins[:1]+["e"*40]+pins[2:])
+            with patch.object(guard,"recovery_engine_clear",side_effect=ValueError), self.assertRaises(ValueError):
+                call("reserve",pins)
+            with patch.object(guard,"recovery_engine_clear"):
+                origin.write_bytes(raw_original+b" ")
+                with self.assertRaises(ValueError):
+                    call("reserve",pins)
+                origin.write_bytes(raw_original)
+                candidate=output/("pdfhub-stage-web-"+source[:12]+"-AbCd12")
+                candidate.mkdir()
+                with self.assertRaises(ValueError):
+                    call("reserve",pins)
+                candidate.rmdir()
+                self.assertEqual(call("check",pins[:1]),"RECOVERY")
+                self.assertEqual(call("reserve",pins),"RECOVERY")
+                self.assertEqual(origin.read_bytes(),raw_original)
+                copy=marker.read_bytes()
+                for action,args in (("check",pins[:1]),("reserve",pins),("verify",pins+[candidate.name])):
+                    with self.assertRaises(ValueError):
+                        call(action,args)
+                candidate.mkdir()
+                self.assertEqual(call("verify",pins+[candidate.name]),"RECOVERY")
+                with self.assertRaises(ValueError):
+                    call("verify",pins+[candidate.name],window(issued_at="2026-12-20T03:31:00Z"))
+                self.assertEqual(marker.read_bytes(),copy)
+                self.assertEqual(origin.read_bytes(),raw_original)
+
     def test_private_engine_path_recovers_actual_missing_sysctl(self):
         observed = "/usr/bin:/bin:/usr/local/bin"
         def metadata(path):
@@ -172,6 +247,9 @@ esac
         self.assertIn('--setenv="PATH=$engine_path"', b)
         self.assertIn('engine_path="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --engine-path)"', b)
         self.assertNotIn('export PATH="$engine_path"', b)
+        self.assertIn('[[ "$recovery_mode" == ORDINARY && ! -e "$existing_attempt" && ! -L "$existing_attempt" ]]', b)
+        self.assertLess(b.index("--recovery-reserve"), b.index("    start_private_engine\n", b.index("--recovery-reserve")))
+        self.assertLess(b.index("--recovery-verify"), b.index("<<\'ENROLLMENT_BINDING\'"))
         for token in ("--kill-after=10s", 'RuntimeMaxSec=${engine_seconds}s', "RuntimeMaxUSec", '12s systemd-run',
                       "TimeoutStopUSec", "stop_private_engine", "trap cleanup EXIT", "trap 'exit 143' TERM"):
             self.assertIn(token, b)
