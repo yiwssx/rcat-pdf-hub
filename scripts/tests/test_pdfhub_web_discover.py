@@ -79,7 +79,7 @@ class DiscoveryTests(unittest.TestCase):
             return self.git(*args)
         def invoke():
             return m.discover(api,git,BASE,START,END,lambda:NOW,baseline=BASE,
-                              release_scope=m.guard.PRODUCT_SCOPE)
+                              release_scope=m.guard.PRODUCT_SCOPE,product_bridge=BASE)
         self.assertEqual(invoke()["wrapper_digest"], self.artifact["digest"])
         self.assertFalse(invoke()["execution_authorized"])
         self.jobs[2][0]["steps"][0]["conclusion"] = "skipped"
@@ -274,3 +274,29 @@ class StandingBuilderTests(unittest.TestCase):
                 m.check_window(data,env,NOW)
         with self.assertRaises(ValueError):
             m.check_window(raw,env,m.guard.utc(END))
+
+class ProductToolingBridgeTests(unittest.TestCase):
+    def test_bridge_binds_exact_api_parent_and_tooling_tree(self):
+        spec=importlib.util.spec_from_file_location("oci",Path(__file__).resolve().parents[1]/"pdfhub-stage-oci.py")
+        oci=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(oci)
+        api,tooling,tree="1"*40,"2"*40,"3"*40
+        path=b"scripts/pdfhub-web-discover.py"
+        parent=api
+        def git(*args):
+            if args[0]=="rev-list":
+                return f"{tooling} {parent}\n".encode()
+            if args[0]=="rev-parse":
+                return tree.encode()
+            return b":100644 100644 "+b"4"*40+b" "+b"5"*40+b" M\0"+path+b"\0"
+        oci.verify_web_product_tooling(api,tooling,tree,git)
+        parent="6"*40
+        with self.assertRaisesRegex(ValueError,"ancestry"):
+            oci.verify_web_product_tooling(api,tooling,tree,git)
+        parent=api
+        with self.assertRaisesRegex(ValueError,"full tree"):
+            oci.verify_web_product_tooling(api,tooling,"7"*40,git)
+        path=b"apps/web/app/page.tsx"
+        with self.assertRaisesRegex(ValueError,"tooling change"):
+            oci.verify_web_product_tooling(api,tooling,tree,git)
+
