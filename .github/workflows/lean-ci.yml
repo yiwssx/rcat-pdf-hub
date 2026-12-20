@@ -55,6 +55,7 @@ jobs:
           python3 scripts/validate-release-policy.py
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_publisher_guard.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_api_publisher_guard.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_source.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_exact_projection.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_discover.py'
 
@@ -72,6 +73,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_t90_rcat_pilot_acceptance.py'
           python3 -m unittest discover -s scripts/tests -p 'test_migrate_site_caddy.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_oci.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_oci.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_runtime.py'
           make validate-compose
 

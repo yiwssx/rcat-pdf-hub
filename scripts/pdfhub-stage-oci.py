@@ -488,6 +488,46 @@ def verify_api_update(directory: Path, public_key: Path, **pins) -> dict:
 
 
 
+def recurring_api_update_receipt(directory: Path, public_key: Path, *, source_parent: str,
+                                 baseline_api_source: str, baseline_api_receipt: str,
+                                 **pins) -> dict:
+    """Signed v2 Stage receipt; deliberately distinct from the deployed #442 schema."""
+    require(all(type(v) is str and re.fullmatch(r"[a-f0-9]{%d}" % size, v)
+                and v != "0"*size for v,size in ((source_parent,40),(baseline_api_source,40),
+                                                  (baseline_api_receipt,64)))
+            and pins["source"] not in {source_parent, baseline_api_source},
+            "Recurring API source lineage invalid")
+    previous = api_update_receipt(directory, public_key, **pins)
+    return dict(previous, schema_version=2, kind="rcat.pdfhub.private-staging-recurring-api-update",
+                source_parent=source_parent, baseline_api_source=baseline_api_source,
+                baseline_api_receipt_sha256=baseline_api_receipt)
+
+
+def verify_recurring_api_update(directory: Path, public_key: Path, **pins) -> dict:
+    receipt, signature = directory/"api-replacement.json", directory/"api-replacement.sig"
+    require(all(p.is_file() and not p.is_symlink() for p in (receipt, signature, public_key))
+            and sha256_path(public_key) == WEB_SIGNER_KEY_SHA
+            and 0 < receipt.stat().st_size <= 16384 and 0 < signature.stat().st_size <= 16384,
+            "Unsafe recurring API signed evidence")
+    raw = receipt.read_bytes()
+    require(_verify_web_signature(raw, public_key, signature)
+            and raw == (json.dumps(recurring_api_update_receipt(directory, public_key, **pins),
+                                  sort_keys=True, indent=2)+"\n").encode("ascii"),
+            "Recurring API signature or exact evidence bytes differ")
+    return json.loads(raw)
+
+
+def write_recurring_api_update(directory: Path, public_key: Path, **pins) -> Path:
+    value = recurring_api_update_receipt(directory, public_key, **pins)
+    path = directory / "api-replacement.json"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as stream:
+        stream.write(json.dumps(value, sort_keys=True, indent=2) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    return path
+
+
 # The product rollout merge is tooling only, never an API publication. Compare
 # its entire Git delta to the separately enrolled, verified signed API child.
 _PRODUCT_TOOLING = frozenset({
@@ -645,6 +685,15 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_
 
 
 def main(argv: list[str]) -> None:
+    if len(argv) == 13 and argv[0] in ("api-recurring-receipt", "api-recurring-verify"):
+        directory, key = Path(argv[1]), Path(argv[2])
+        source, tree, run, artifact, wrapper, api, web, parent, prior_source, prior_receipt = argv[3:]
+        fn = write_recurring_api_update if argv[0] == "api-recurring-receipt" else verify_recurring_api_update
+        result = fn(directory, key, source=source, tree=tree, run_id=int(run), artifact_id=int(artifact),
+                    wrapper_digest=wrapper, baseline_api_image=api, baseline_web_receipt=web,
+                    source_parent=parent, baseline_api_source=prior_source, baseline_api_receipt=prior_receipt)
+        print(json.dumps(result, sort_keys=True) if isinstance(result, dict) else result)
+        return
     if len(argv) == 10 and argv[0] in ("api-update-receipt", "api-update-verify"):
         directory, key = Path(argv[1]), Path(argv[2])
         source, tree, run, artifact, wrapper, api, web = argv[3:]
