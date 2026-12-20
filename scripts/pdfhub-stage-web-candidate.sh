@@ -102,7 +102,7 @@ elif [[ $# != 0 ]]; then
                 baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-tip \
                     "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${bridge:?}")"
             fi
-            if [[ "$baseline_source" == "$API_BASE" && -v PDFHUB_STAGE_API_BRIDGE ]]; then
+            if [[ -v PDFHUB_STAGE_API_BRIDGE && "$baseline_source" == "$API_BASE" ]]; then
                 bridge="$PDFHUB_STAGE_API_BRIDGE"
             elif [[ "$baseline_source" != 62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56 ]]; then
                 bridge="$baseline_source"
@@ -375,7 +375,7 @@ PIN_CHECK
             --fetch-reviewed-history
     else
         delta_base="$baseline_source"
-        if [[ "$baseline_source" == "$API_BASE" && -v PDFHUB_STAGE_API_BRIDGE && "$bridge" == "$PDFHUB_STAGE_API_BRIDGE" ]]; then
+        if [[ -v PDFHUB_STAGE_API_BRIDGE && "$baseline_source" == "$API_BASE" && "$bridge" == "$PDFHUB_STAGE_API_BRIDGE" ]]; then
             check_next_publication || die "API bridge Web publication changed"
             delta_base="$bridge"
         fi
