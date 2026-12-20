@@ -75,6 +75,8 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_migrate_site_caddy.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_oci.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_oci.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_runtime.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_recurring.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_runtime.py'
           make validate-compose
 
