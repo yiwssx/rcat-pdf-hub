@@ -13,6 +13,7 @@ import time as clock
 
 FILE = Path("/etc/cron.d/.rcat-pdfhub-web-build-window.json")
 API_FILE = Path("/etc/cron.d/.rcat-pdfhub-api-build-window.json")
+API_RECURRING_FILE = Path("/var/lib/rcat-pdfhub-api-exchange/build-window.json")
 RECURRING_API_APPROVAL = "APPROVED_RECURRING_API_STAGE_BUILD_ONLY"
 API_TREE = "3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7"
 API_BASE_IMAGE = "sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f"
@@ -120,6 +121,10 @@ def api_remaining(raw, env, pins, now):
     seconds=int((end-now).total_seconds())
     need(seconds>30)
     return seconds,digest
+
+
+def api_window_path(env):
+    return API_RECURRING_FILE if env.get("PDFHUB_STAGE_API_APPROVAL") == RECURRING_API_APPROVAL else API_FILE
 
 
 def api_window(raw, env, pins, now):
@@ -289,7 +294,7 @@ def verify_timeout_parent(pid, script, env):
     elapsed = clock.clock_gettime(clock.CLOCK_BOOTTIME) - ticks/os.sysconf("SC_CLK_TCK")
     api_args=None
     if env.get("PDFHUB_STAGE_API_APPROVAL") in ("APPROVED_EXACT_API_STAGE_BUILD_ONLY", RECURRING_API_APPROVAL):
-        envelope = protected_path(API_FILE)
+        envelope = protected_path(api_window_path(env))
         q=json.loads(envelope,object_pairs_hook=unique)
         pins=[q["source"],str(q["run_id"]),str(q["artifact_id"]),q["wrapper_digest"]]
         seconds,seal,_=api_window(envelope,env,pins,datetime.now(timezone.utc))
@@ -311,7 +316,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] in (["--api-window"], ["--api-window-metadata"]):
         try:
             args = sys.argv[2:]
-            seconds, seal, record = api_window(protected_path(API_FILE), os.environ, args, datetime.now(timezone.utc))
+            seconds, seal, record = api_window(protected_path(api_window_path(os.environ)), os.environ, args, datetime.now(timezone.utc))
             if sys.argv[1] == "--api-window-metadata":
                 need(len(args) == 5 and record["kind"] == "rcat.pdfhub.api.private-build-window.v2")
                 print(*(record[k] for k in ("tree", "source_parent", "baseline_api_source",
