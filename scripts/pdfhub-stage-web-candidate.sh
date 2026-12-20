@@ -16,14 +16,6 @@ private_engine=0
 publication_event=workflow_dispatch
 baseline_source=92fc7f968cad14b7a664caa3c53e698c34114269
 [[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
-[[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
-bridge="${PDFHUB_STAGE_PILOT_BRIDGE:-}"
-standing=0
-if [[ -v PDFHUB_STAGE_STANDING_DIGEST ]]; then
-    [[ $# == 1 && ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Standing discovery only"
-    python3 -I -B scripts/pdfhub-web-discover.py --check-standing
-    standing=1
-fi
 deadline_check() {
     local info
     info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py "$@")"
@@ -37,15 +29,23 @@ deadline_recheck() {
     fi
 }
 if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
-    [[ "$standing" == 1 && $# == 1 && "$1" == --discover-next-private-engine ]] || die "Bounded private deadline mode only"
+    [[ -v PDFHUB_STAGE_STANDING_DIGEST && $# == 1 && "$1" == --discover-next-private-engine && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Bounded private deadline mode only"
     deadline_check
-    if [[ "$(readlink -f "/proc/$PPID/exe")" != /usr/bin/timeout ]]; then
+    if [[ ! -v PDFHUB_BUILD_WINDOW_SEAL ]]; then
         # Leave time for the TERM/EXIT cleanup path; the sibling engine also
         # has an independently enforced service runtime limit.
         export PDFHUB_BUILD_WINDOW_SEAL="$deadline_seal"
         exec /usr/bin/timeout --signal=TERM --kill-after=10s "$((deadline_seconds - 15))s" /bin/bash "$ROOT/scripts/pdfhub-stage-web-candidate.sh" "$@"
     fi
-    [[ "${PDFHUB_BUILD_WINDOW_SEAL:-}" =~ ^[a-f0-9]{64}$ ]] || die "Bounded parent proof absent"
+    python3 -I -B scripts/pdfhub-web-build-deadline.py --verify-timeout-parent "$PPID" "$ROOT/scripts/pdfhub-stage-web-candidate.sh"
+fi
+[[ "$(gh api user --jq .id)" == 48784420 ]] || die "Existing owner identity required"
+bridge="${PDFHUB_STAGE_PILOT_BRIDGE:-}"
+standing=0
+if [[ -v PDFHUB_STAGE_STANDING_DIGEST ]]; then
+    [[ $# == 1 && ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Standing discovery only"
+    python3 -I -B scripts/pdfhub-web-discover.py --check-standing
+    standing=1
 fi
 discover_next() {
     python3 -B scripts/pdfhub-web-discover.py "${bridge:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}"

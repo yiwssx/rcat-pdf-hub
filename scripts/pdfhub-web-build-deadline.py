@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+import time as clock
 
 FILE = Path("/etc/cron.d/.rcat-pdfhub-web-build-window.json")
 
@@ -66,7 +67,36 @@ def remaining(raw, env, pins, now):
     return seconds, digest
 
 
+def verify_parent(executable, argv, script, elapsed, seconds, seal, env):
+    need(executable == "/usr/bin/timeout")
+    need(len(argv) == 7 and argv[:3] == ["/usr/bin/timeout", "--signal=TERM", "--kill-after=10s"]
+         and argv[4:] == ["/bin/bash", script, "--discover-next-private-engine"])
+    need(re.fullmatch(r"[1-9][0-9]{0,3}s", argv[3]) is not None and env.get("PDFHUB_BUILD_WINDOW_SEAL") == seal)
+    need(0 <= elapsed < 7200 and int(argv[3][:-1]) + 10 <= seconds + elapsed)
+
+
+def verify_timeout_parent(pid, script, env):
+    need(re.fullmatch(r"[1-9][0-9]*", pid) is not None)
+    need(script == str(Path(__file__).resolve().with_name("pdfhub-stage-web-candidate.sh")))
+    proc = Path("/proc") / pid
+    with (proc/"cmdline").open("rb") as f:
+        raw = f.read(4097)
+    need(0 < len(raw) <= 4096 and raw.endswith(b"\0"))
+    argv = os.fsdecode(raw[:-1]).split("\0")
+    ticks = int((proc/"stat").read_text().rsplit(")", 1)[1].split()[19])
+    elapsed = clock.clock_gettime(clock.CLOCK_BOOTTIME) - ticks/os.sysconf("SC_CLK_TCK")
+    seconds, seal = remaining(protected(), env, [], datetime.now(timezone.utc))
+    verify_parent(os.readlink(proc/"exe"), argv, script, elapsed, seconds, seal, env)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--verify-timeout-parent"]:
+        try:
+            need(len(sys.argv) == 4)
+            verify_timeout_parent(*sys.argv[2:], os.environ)
+        except (IndexError, KeyError, ValueError, TypeError, OSError):
+            raise SystemExit("PDFHUB_PRIVATE_BUILD_SUPERVISOR=REFUSED") from None
+        sys.exit(0)
     try:
         print(*remaining(protected(), os.environ, sys.argv[1:], datetime.now(timezone.utc)))
     except (KeyError, ValueError, TypeError, OSError):
