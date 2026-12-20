@@ -707,11 +707,17 @@ def accepted_api(machine):
     _,q=_api_json(consumed)
     api_authorization(q,machine)
     _,value=_api_candidate(q)
-    need(type(record) is dict and record == {
-        "kind":"rcat.pdfhub.stage.accepted-api.v1","authorization":q,
-        "independent_health_verified":True,"thai_upload_verified":True,
-        "unchanged_sibling_count":5,"production_execution_enabled":False},
-        "API accepted record differs")
+    observed_raw,observed=_api_json(STAGE_ROOT/API_OBSERVATION)
+    need(type(record) is dict and set(record)=={"kind","authorization","independent_health_verified",
+         "thai_upload_verified","unchanged_sibling_count","production_execution_enabled",
+         "observation_sha256","runtime_ids","resource_digest"}
+         and record["kind"]=="rcat.pdfhub.stage.accepted-api.v1" and record["authorization"]==q
+         and record["independent_health_verified"] is True and record["thai_upload_verified"] is True
+         and record["unchanged_sibling_count"]==5 and record["production_execution_enabled"] is False
+         and record["observation_sha256"]==hashlib.sha256(observed_raw).hexdigest()
+         and observed["request_id"]==q["request_id"] and observed["web"]["receipt_sha256"]==q["baseline_web_receipt"]
+         and record["resource_digest"]==observed["resources"], "API accepted record differs")
+    verify_api_replaced(observed["containers"],record["runtime_ids"])
     _,actual=_api_json(override)
     need(actual=={"services":{name:{"image":q["manifest"]} for name in API_SERVICES}},
          "API accepted override differs")
@@ -942,7 +948,7 @@ def settle_healthy_api(machine):
         _,value=_api_candidate(q)
         new,override=api_update_plan(old,q["manifest"])
         _,actual=_api_json(STAGE_ROOT/API_OVERRIDE)
-        _,observed=_api_json(STAGE_ROOT/API_OBSERVATION)
+        observed_raw,observed=_api_json(STAGE_ROOT/API_OBSERVATION)
         need(actual==override and observed["request_id"]==q["request_id"] and observed["web"]==prior,
              "API transition observations differ")
         _require_containerd()
@@ -959,7 +965,9 @@ def settle_healthy_api(machine):
         _observe_deployed(new)
         result={"kind":"rcat.pdfhub.stage.accepted-api.v1","authorization":q,
                 "independent_health_verified":True,"thai_upload_verified":True,
-                "unchanged_sibling_count":5,"production_execution_enabled":False}
+                "unchanged_sibling_count":5,"production_execution_enabled":False,
+                "observation_sha256":hashlib.sha256(observed_raw).hexdigest(),
+                "runtime_ids":inventory,"resource_digest":observed["resources"]}
         _api_write(STAGE_ROOT/API_ACCEPTED,result)
         return result
     finally:

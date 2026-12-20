@@ -117,3 +117,38 @@ class ApiRuntimeTests(unittest.TestCase):
             with self.assertRaises(runtime.StageError):
                 runtime.replace_healthy_api("machine")
             self.assertEqual(docker.call_count,earlier)
+
+    def test_accepted_api_requires_immutable_independent_observation(self):
+        import hashlib,json,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        q=dict(kind="rcat.pdfhub.stage.exact-api-update.v1",request_id="1"*32,machine_id="2"*32,
+               source="a"*40,tree=runtime.API_REVIEWED_TREE,run_id=123,artifact_id=456,
+               wrapper_digest="sha256:"+"b"*64,baseline_api_image=runtime.WEB_REPAIR_APPS["api"],
+               baseline_web_receipt=runtime.API_WEB_ANCHOR,receipt_sha256="c"*64,manifest="sha256:"+"d"*64,
+               issued_at="2026-12-20T08:00:00Z",expires_at="2026-12-20T08:30:00Z")
+        names=runtime.compose_plan(runtime.WEB_REPAIR_APPS,runtime.WEB_REPAIR_VENDORS)["services"]
+        before={name:str(i)*64 for i,name in enumerate(names)}
+        after={name:("f"+v[1:] if name in runtime.API_SERVICES else v) for name,v in before.items()}
+        observation=dict(request_id=q["request_id"],containers=before,resources="a"*64,
+                         web={"receipt_sha256":runtime.API_WEB_ANCHOR})
+        raw=json.dumps(observation).encode()
+        result=dict(kind="rcat.pdfhub.stage.accepted-api.v1",authorization=q,
+                    independent_health_verified=True,thai_upload_verified=True,
+                    unchanged_sibling_count=5,production_execution_enabled=False,
+                    observation_sha256=hashlib.sha256(raw).hexdigest(),runtime_ids=after,
+                    resource_digest=observation["resources"])
+        override={"services":{name:{"image":q["manifest"]} for name in runtime.API_SERVICES}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            rows={root/runtime.API_ACCEPTED:result,root/runtime.API_CONSUMED:q,
+                  root/runtime.API_OBSERVATION:observation,root/runtime.API_OVERRIDE:override}
+            for p in rows:p.touch()
+            def read(path):
+                return json.dumps(rows[path]).encode(),rows[path]
+            with patch.object(runtime,"STAGE_ROOT",root),patch.object(runtime,"_api_json",side_effect=read), \
+                 patch.object(runtime,"_api_candidate",return_value=(root,{"image":{"image_manifest_digest":q["manifest"]}})):
+                self.assertEqual(runtime.accepted_api(q["machine_id"]),(q["manifest"],(root/runtime.API_OVERRIDE,)))
+                rows[root/runtime.API_OBSERVATION]=observation|{"resources":"f"*64}
+                with self.assertRaises(runtime.StageError):
+                    runtime.accepted_api(q["machine_id"])
