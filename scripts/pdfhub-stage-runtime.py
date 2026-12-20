@@ -607,7 +607,7 @@ API_OVERRIDE = "stage-api-update.json"
 API_CUSTODY = Path("/var/lib/rcat-pdfhub-stage-intake/pending-v1")
 API_WEB_ANCHOR = "32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1"
 # This exact single change only; new API releases require separate review.
-API_REVIEWED_TREE = "777d81f94af859bdf64630b018d95aa5c322c20c"
+API_REVIEWED_TREE = "3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7"
 API_MAIN_BASE = "30977cd42df1b235896fe23f644e2fbb59553ea5"
 
 

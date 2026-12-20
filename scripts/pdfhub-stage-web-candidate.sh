@@ -15,7 +15,7 @@ mode=repair
 api_mode=0
 component=web
 API_BASE=30977cd42df1b235896fe23f644e2fbb59553ea5
-API_TREE=777d81f94af859bdf64630b018d95aa5c322c20c
+API_TREE=3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7
 API_IMAGE=sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f
 API_WEB_RECEIPT=32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1
 if [[ "${1:-}" == --api-private-engine ]]; then
@@ -102,7 +102,9 @@ elif [[ $# != 0 ]]; then
                 baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-tip \
                     "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${bridge:?}")"
             fi
-            if [[ "$baseline_source" != 62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56 ]]; then
+            if [[ "$baseline_source" == "$API_BASE" && -v PDFHUB_STAGE_API_BRIDGE ]]; then
+                bridge="$PDFHUB_STAGE_API_BRIDGE"
+            elif [[ "$baseline_source" != 62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56 ]]; then
                 bridge="$baseline_source"
             fi
         elif [[ -z "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]; then
@@ -372,7 +374,12 @@ PIN_CHECK
             --expected-source "$PDFHUB_STAGE_EXACT_SOURCE" --expected-bridge "$bridge" \
             --fetch-reviewed-history
     else
-        git diff --no-renames --name-only -z "$baseline_source" "$SOURCE" > "$work/delta"
+        delta_base="$baseline_source"
+        if [[ "$baseline_source" == "$API_BASE" && -v PDFHUB_STAGE_API_BRIDGE && "$bridge" == "$PDFHUB_STAGE_API_BRIDGE" ]]; then
+            check_next_publication || die "API bridge Web publication changed"
+            delta_base="$bridge"
+        fi
+        git diff --no-renames --name-only -z "$delta_base" "$SOURCE" > "$work/delta"
         web_delta=0
         while IFS= read -r -d '' name; do
             case "$name" in

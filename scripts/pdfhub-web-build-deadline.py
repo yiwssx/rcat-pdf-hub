@@ -13,7 +13,7 @@ import time as clock
 
 FILE = Path("/etc/cron.d/.rcat-pdfhub-web-build-window.json")
 API_FILE = Path("/etc/cron.d/.rcat-pdfhub-api-build-window.json")
-API_TREE = "777d81f94af859bdf64630b018d95aa5c322c20c"
+API_TREE = "3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7"
 API_BASE_IMAGE = "sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f"
 API_WEB_RECEIPT = "32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1"
 SYSCTL = Path("/usr/sbin/sysctl")

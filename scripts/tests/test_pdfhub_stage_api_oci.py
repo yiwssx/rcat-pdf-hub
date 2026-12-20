@@ -77,3 +77,26 @@ class ApiReceiptTests(unittest.TestCase):
                 fixture(archive, source_sha=SOURCE, broken_layer=True)
                 with self.assertRaises(stage.EvidenceError):
                     stage.verify_api_update(directory, public, **PINS)
+
+    def test_signed_api_bridge_preserves_actual_web_tip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            root.chmod(0o700)
+            private,public=signing_pair(root)
+            tip=dict(source=stage.API_WEB_SOURCE,manifest="sha256:"+"9"*64,
+                     receipt_sha256=WEB_RECEIPT,run_id=789)
+            directory=root/("pdfhub-stage-api-"+SOURCE[:12]+"-fixture")
+            directory.mkdir(mode=0o700)
+            fixture(directory/"api.oci.tar",source_sha=SOURCE)
+            with patch.multiple(stage,WEB_SIGNER_KEY_SHA=stage.sha256_path(public),API_REVIEWED_TREE=TREE,
+                                API_PREVIOUS_IMAGE=PREDECESSOR,API_PREVIOUS_WEB_RECEIPT=WEB_RECEIPT), \
+                 patch.object(stage,"web_anchor",return_value=tip):
+                path=stage.write_api_update(directory,public,**PINS)
+                sign(path,private)
+                for item in directory.iterdir(): item.chmod(0o600)
+                self.assertEqual(stage.published_predecessor(root,public,SOURCE,api_bridge=SOURCE),tip)
+                with self.assertRaises((stage.EvidenceError,OSError)):
+                    stage.published_predecessor(root,public,SOURCE)
+                (directory/"api-replacement.sig").write_bytes(b"bad signature")
+                with self.assertRaises(stage.EvidenceError):
+                    stage.published_predecessor(root,public,SOURCE,api_bridge=SOURCE)

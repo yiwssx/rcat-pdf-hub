@@ -30,6 +30,10 @@ DIGEST_RE = re.compile(r"^sha256:([0-9a-f]{64})$")
 SLSA_TYPE = "https://slsa.dev/provenance/v1"
 ATTEST_TYPE = "attestation-manifest"
 MAX_JSON_BLOB = 32 * 1024 * 1024
+API_WEB_SOURCE = "30977cd42df1b235896fe23f644e2fbb59553ea5"
+API_REVIEWED_TREE = "3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7"
+API_PREVIOUS_IMAGE = "sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f"
+API_PREVIOUS_WEB_RECEIPT = "32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1"
 
 
 class EvidenceError(ValueError):
@@ -483,7 +487,7 @@ def verify_api_update(directory: Path, public_key: Path, **pins) -> dict:
     return value
 
 
-def published_predecessor(output, public_key, bridge, *, first_bridge=None):
+def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_bridge=None):
     """Verify the builder's signed history up to the separately enrolled bridge.
 
     This is only publication provenance. The receiver has to establish the
@@ -505,9 +509,30 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None):
             and public_key.is_file() and not public_key.is_symlink() and sha256_path(public_key)==WEB_SIGNER_KEY_SHA,
             "Web builder enrollment or signer differs")
     protected(output,True)
+    api_base,api_tree,api_image,api_web_receipt=(API_WEB_SOURCE,API_REVIEWED_TREE,API_PREVIOUS_IMAGE,API_PREVIOUS_WEB_RECEIPT)
+    def api_edge(tip, candidate):
+        if not (api_bridge and tip["source"]==api_base and candidate==api_bridge):
+            return False
+        require(tip["receipt_sha256"]==api_web_receipt and re.fullmatch(r"[0-9a-f]{40}",api_bridge),
+                "API bridge Web predecessor differs")
+        matches=[p for p in output.iterdir() if re.fullmatch(
+            "pdfhub-stage-api-"+api_bridge[:12]+"-[A-Za-z0-9]{6,32}",p.name)]
+        require(len(matches)==1,"Missing or ambiguous exact signed API publication")
+        directory=matches[0]
+        protected(directory,True)
+        for name in ("api-replacement.json","api-replacement.sig","api.oci.tar"):
+            protected(directory/name)
+        value=json.loads(read(directory/"api-replacement.json"))
+        verify_api_update(directory,public_key,source=api_bridge,tree=api_tree,
+             run_id=value["signed_source_inputs_run_id"],artifact_id=value["source_artifact_id"],
+             wrapper_digest=value["source_wrapper_digest"],baseline_api_image=api_image,
+             baseline_web_receipt=api_web_receipt)
+        return True
     tip=web_anchor()
     seen={k:{v} for k,v in tip.items()}
     while tip["source"]!=bridge:
+        if bridge==api_bridge and api_edge(tip,bridge):
+            return tip
         marker=output/("web-next-build-"+tip["source"]+".attempt.json")
         if bridge is None and not os.path.lexists(marker):
             break
@@ -522,7 +547,7 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None):
                 and reservation["kind"]=="rcat.pdfhub.web.next-build.attempt.v1"
                 and reservation["baseline"]==tip["source"] and reservation["deployment_authorized"] is False
                 and re.fullmatch(r"[0-9a-f]{40}",source) and source not in seen["source"]
-                and (tip==web_anchor() or reservation["bridge"]==tip["source"]),
+                and (tip==web_anchor() or reservation["bridge"]==tip["source"] or api_edge(tip,reservation["bridge"])),
                 "Broken Web build history")
         candidates=[p for p in output.iterdir() if re.fullmatch(
             "pdfhub-stage-web-"+source[:12]+"-[A-Za-z0-9]{6,32}",p.name)]
@@ -569,14 +594,14 @@ def main(argv: list[str]) -> None:
         print(json.dumps(result, sort_keys=True) if isinstance(result, dict) else result)
         return
     if len(argv)==4 and argv[0]=="web-published-tip":
-        print(published_predecessor(Path(argv[1]),Path(argv[2]),None,first_bridge=argv[3])["source"])
+        print(published_predecessor(Path(argv[1]),Path(argv[2]),None,first_bridge=argv[3],api_bridge=os.environ.get("PDFHUB_STAGE_API_BRIDGE"))["source"])
         return
     if len(argv)==4 and argv[0]=="web-published-predecessor":
-        print(published_predecessor(Path(argv[1]),Path(argv[2]),argv[3])["source"])
+        print(published_predecessor(Path(argv[1]),Path(argv[2]),argv[3],api_bridge=os.environ.get("PDFHUB_STAGE_API_BRIDGE"))["source"])
         return
     if len(argv)==6 and argv[0] in ("web-next-receipt","web-next-verify"):
         directory,key=Path(argv[1]),Path(argv[2])
-        prior=published_predecessor(directory.parent,key,argv[5])
+        prior=published_predecessor(directory.parent,key,argv[5],api_bridge=os.environ.get("PDFHUB_STAGE_API_BRIDGE"))
         fn=write_web_update if argv[0]=="web-next-receipt" else verify_web_update
         result=fn(directory,key,argv[3],int(argv[4]),next_pilot=True,predecessor=prior)
         print(json.dumps(result,sort_keys=True) if isinstance(result,dict) else result)

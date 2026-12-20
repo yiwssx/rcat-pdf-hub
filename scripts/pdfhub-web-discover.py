@@ -58,9 +58,10 @@ def rows(obj, key):
     return v
 
 
-def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source="", baseline=BASELINE):
+def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source="", baseline=BASELINE, api_bridge=None):
     start, end = guard.utc(issued), guard.utc(expires)
-    need(exact(SHA, baseline) and (baseline==BASELINE or (baseline==base and not exact_source)))
+    api_transition=(api_bridge is not None and baseline==guard.API_THAI_BASE and base==api_bridge and not exact_source)
+    need(exact(SHA, baseline) and (baseline==BASELINE or (baseline==base and not exact_source) or api_transition))
     need(exact(SHA, base) and base != BASELINE and start <= clock() < end <= start + timedelta(days=30))
     need(exact_source == "" or exact(SHA, exact_source))
     need(owner(api("user")))
@@ -98,7 +99,9 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
             guard.exact_projection(source, base, exact_source, git)
     else:
         # Do not let a chosen publisher bridge hide an unrelated runtime change.
-        need(base==baseline)
+        need(base==baseline or api_transition)
+        if api_transition:
+            guard.verify_thai_api_bridge(baseline,base,git)
         path = guard.PATH
         need(git("diff", "--no-renames", "--name-status", "-z", base, source) == b"M\0" + path + b"\0")
         for sha in (base, source):
@@ -162,13 +165,14 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
     return result
 
 
-def reserve_build(output, bridge, source, run, artifact, wrapper, *, baseline=BASELINE):
+def reserve_build(output, bridge, source, run, artifact, wrapper, *, baseline=BASELINE, api_bridge=None):
     """Record the single next-pilot attempt before any private OCI build.
 
     This is replay evidence, NOT approval. A partial attempt is retained;
     neither a later source nor renewed environment variables allow a retry.
     """
-    need(exact(SHA,baseline) and (baseline==BASELINE or baseline==bridge))
+    need(exact(SHA,baseline) and (baseline==BASELINE or baseline==bridge or
+         (api_bridge is not None and baseline==guard.API_THAI_BASE and bridge==api_bridge)))
     need(exact(SHA, bridge) and exact(SHA, source) and source not in (BASELINE,bridge)
          and positive(run) and positive(artifact) and exact(DIGEST,wrapper))
     root=Path(output)
@@ -217,6 +221,11 @@ def check_window(raw, env, now):
     if special in env or entries:
         need(exact(SHA, env.get(special)) and env[special] != "0"*40
              and entries == [special + "=" + env[special]])
+    api_name="PDFHUB_STAGE_API_BRIDGE"
+    api_entries=[line for line in lines if line.startswith(api_name+"=")]
+    if api_name in env or api_entries:
+        need(exact(SHA,env.get(api_name)) and env[api_name]!="0"*40
+             and api_entries==[api_name+"="+env[api_name]])
     need(exact(DIGEST,env["PDFHUB_STAGE_STANDING_DIGEST"])
          and exact(SHA,env["PDFHUB_STAGE_TRANSITION_TREE"])
          and exact(SHA,env["PDFHUB_STAGE_PILOT_BRIDGE"]))
@@ -226,7 +235,8 @@ def check_window(raw, env, now):
 
 def main():
     standing = "PDFHUB_STAGE_STANDING_DIGEST" in os.environ
-    need(standing or "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ)
+    api_bridge=os.environ.get("PDFHUB_STAGE_API_BRIDGE")
+    need(standing or ("PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ and api_bridge is None))
     if standing:
         standing_window(os.environ, datetime.now(timezone.utc))
     if sys.argv[1:] == ["--check-standing"]:
@@ -242,11 +252,14 @@ def main():
         result=subprocess.run([sys.executable,"-I","-B",str(ROOT/"scripts/pdfhub-stage-oci.py"),
             "web-published-predecessor",os.environ["PDFHUB_STAGE_OUTPUT_ROOT"],
             os.environ["PDFHUB_STAGE_VERIFY_KEY"],bridge],check=True,stdout=subprocess.PIPE,timeout=300)
+        if api_bridge and bridge==api_bridge:
+            need(result.stdout.strip()==guard.API_THAI_BASE.encode())
+            return guard.API_THAI_BASE
         need(result.stdout.strip()==bridge.encode() and bridge!=BASELINE)
         return bridge
     if len(sys.argv)==8 and sys.argv[1]=="--reserve-next-build":
         output,bridge,source,run,artifact,wrapper=sys.argv[2:]
-        reserve_build(output,bridge,source,int(run),int(artifact),wrapper,baseline=predecessor(bridge))
+        reserve_build(output,bridge,source,int(run),int(artifact),wrapper,baseline=predecessor(bridge),api_bridge=api_bridge)
         print("PDFHUB_WEB_BUILD_ATTEMPT=RESERVED")
         return
     need(len(sys.argv) == 4)
@@ -289,7 +302,7 @@ def main():
             selected = api("repos/"+REPO+"/git/ref/heads/main")["object"]["sha"]
             need(exact(SHA,selected))
     result = discover(api,git,*sys.argv[1:],lambda: datetime.now(timezone.utc),
-                      ensure_source=ensure_source,baseline=prior, exact_source=selected)
+                      ensure_source=ensure_source,baseline=prior, exact_source=selected,api_bridge=api_bridge)
     if standing:
         standing_window(os.environ, datetime.now(timezone.utc))
     print(json.dumps(result, sort_keys=True))
