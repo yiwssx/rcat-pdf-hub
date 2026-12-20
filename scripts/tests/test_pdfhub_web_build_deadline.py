@@ -298,3 +298,54 @@ recovery_mode=ORDINARY
         self.assertIn("deadline_recheck\nopenssl dgst -sha256 -sign", b)
         self.assertIn("deadline_recheck\n    openssl dgst -sha256 -sign", b)
         self.assertIn("deadline_recheck\n    python3 -B - \"$candidate\" <<'PUBLISH_BINDING'", b)
+
+
+    def test_private_buildkit_stops_before_daemon_and_fails_closed(self):
+        # Exercise the launcher's real shell functions with fake Docker and
+        # systemd APIs; the fixture substitutes the local socket predicate only.
+        script=(ROOT/"scripts/pdfhub-stage-web-candidate.sh").read_text()
+        code=script.split("stop_private_buildkit() {",1)[1].split("start_private_engine() {",1)[0]
+        code=("stop_private_buildkit() {"+code).replace("/usr/bin/timeout","guard_timeout")
+        code=code.replace("""[[ -S "$sock" && ! -L "$sock" && "$(stat -c '%u' "$sock")" == "$(id -u)" ]]""",
+                          """[[ "$sock" == /exact.sock ]]""")
+        code=code.replace("""[[ -S "$sock" || -L "$sock" ]]""","""[[ "$sock" == /exact.sock ]]""")
+        code=code.replace("""[[ ! -S "$sock" && ! -L "$sock" && "$child_ok" == 1 ]]""","""[[ "$child_ok" == 1 ]]""")
+        fixture=r'''set -eu
+sock=/exact.sock engine_work=/private engine_unit=unit builder=pdfhub-stage-builder
+guard_timeout() { shift 3; "$@"; }
+docker() {
+ [[ "$1 $2" == '-H unix:///exact.sock' ]] || return 2
+ shift 2
+ printf '%s\n' "$*" >&2
+ case "$*" in
+ 'info --format {{.DockerRootDir}}') echo "${ROOT_DIR:-/private/data}" ;;
+ 'info --format {{json .SecurityOptions}}') echo '[name=rootless]' ;;
+ 'container ls '* ) printf '%064d\n' 1 ;;
+ 'container stop '* ) [[ "${FAIL_STOP:-0}" == 0 ]] ;;
+ 'container inspect '* ) echo "${STATE:-/buildx_buildkit_pdfhub-stage-builder0 false 0}" ;;
+ *) return 2 ;;
+ esac
+}
+systemctl() {
+ printf '%s\n' "$*" >&2
+ case "$*" in
+ *'LoadState --value') echo loaded ;;
+ *'ActiveState --value') echo inactive ;;
+ *'MainPID --value') echo 0 ;;
+ *stop*) : ;;
+ *) return 2 ;;
+ esac
+}
+'''
+        for env, passed in (({}, True), ({"ROOT_DIR":"/foreign"},False),
+                            ({"FAIL_STOP":"1"},False),
+                            ({"STATE":"/buildx_buildkit_pdfhub-stage-builder0 true 5"},False)):
+            with self.subTest(env=env):
+                proc=subprocess.run(["bash","-s"],input=fixture+code+"\nstop_private_engine\n",
+                                    env={"PATH":"/usr/bin:/bin",**env},capture_output=True,text=True,timeout=10)
+                self.assertEqual(proc.returncode==0,passed,proc.stderr)
+                self.assertEqual("PDFHUB_PRIVATE_ENGINE_STOP=PASS" in proc.stdout,passed)
+                if passed:
+                    self.assertLess(proc.stderr.index("container stop --time 5"),proc.stderr.index("--user stop unit.service"))
+                if "ROOT_DIR" in env:
+                    self.assertNotIn("container stop",proc.stderr)
