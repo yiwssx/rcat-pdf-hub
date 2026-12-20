@@ -1,7 +1,10 @@
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen import canvas
 
 from app.services import pdf_tools
@@ -82,3 +85,44 @@ def test_thai_overlay_font_preserves_latin_letters_digits_and_punctuation(tmp_pa
         text = page.extract_text()
         assert f"base-{idx}" in text
         assert f"หน้า {idx} / 2" in text
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="Poppler is installed in the API image")
+def test_page_numbers_stay_at_visible_bottom_on_rotated_pages(tmp_path: Path):
+    raw = tmp_path / "raw.pdf"
+    source = tmp_path / "rotated.pdf"
+    result = tmp_path / "numbered.pdf"
+    fixture = canvas.Canvas(str(raw), pagesize=(595, 842))
+    for index in range(4):
+        fixture.drawString(72, 760, f"fixture-{index + 1}")
+        fixture.linkURL("https://example.invalid/", (72, 745, 180, 770), relative=0)
+        fixture.showPage()
+    fixture.save()
+    writer = PdfWriter(clone_from=raw)
+    rotations = [0, 90, 180, 270]
+    for page, rotation in zip(writer.pages, rotations, strict=True):
+        if rotation:
+            page.rotate(rotation)
+    writer.write(source)
+    original = source.read_bytes()
+
+    pdf_tools.add_page_numbers(source, result, format_text="PAGE {page} OF {total}")
+
+    assert source.read_bytes() == original
+    before, after = PdfReader(source), PdfReader(result)
+    assert [page.rotation for page in after.pages] == rotations
+    for old, new in zip(before.pages, after.pages, strict=True):
+        assert old.mediabox == new.mediabox
+        assert old.cropbox == new.cropbox
+        assert old["/Annots"][0].get_object()["/Rect"] == new["/Annots"][0].get_object()["/Rect"]
+    layout = subprocess.check_output(["pdftotext", "-bbox", str(result), "-"], text=True)
+    pages = ET.fromstring(layout).findall(".//{*}page")
+    assert len(pages) == 4
+    for page, rotation in zip(pages, rotations, strict=True):
+        # Poppler reports raw page dimensions but displayed word coordinates.
+        height = float(page.attrib["width" if rotation in (90, 270) else "height"])
+        number = next(word for word in page.findall(".//{*}word") if word.text == "PAGE")
+        assert height - 40 < float(number.attrib["yMin"]) < height
+        assert float(number.attrib["xMax"]) - float(number.attrib["xMin"]) > (
+            float(number.attrib["yMax"]) - float(number.attrib["yMin"])
+        )
