@@ -363,11 +363,11 @@ PIN_CHECK
             "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
         check_api_publication
     else
-    if [[ -v PDFHUB_STAGE_RELEASE_SCOPE ]]; then
-        [[ "$mode" == next && "$standing" == 1 && "$private_engine" == 1 ]] || die "Protected Web product scope only"
-        check_next_publication
-    elif [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
-        [[ "$mode" == next && "$standing" == 1 ]] || die "Protected dependency publication only"
+    if [[ -v PDFHUB_STAGE_RELEASE_SCOPE || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+        [[ "$mode" == next && "$standing" == 1 ]] || die "Protected Web publication only"
+        if [[ -v PDFHUB_STAGE_RELEASE_SCOPE ]]; then
+            [[ "$private_engine" == 1 ]] || die "Private engine required for Web product publication"
+        fi
         # The exact projection is already part of discovery; re-run the same
         # trusted entrypoint at this verification boundary, before building.
         check_next_publication
