@@ -498,6 +498,7 @@ _PRODUCT_TOOLING = frozenset({
     b"scripts/pdfhub-web-build-deadline.py",
     b"scripts/pdfhub-web-discover.py",
     b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/tests/test_pdfhub_stage_runtime.py",
     b"scripts/tests/test_pdfhub_web_discover.py",
     b"scripts/tests/test_pdfhub_web_publisher_guard.py",
     b"scripts/validate-release-policy.py",
@@ -570,7 +571,8 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_
     protected(output,True)
     api_base,api_tree,api_image,api_web_receipt=(API_WEB_SOURCE,API_REVIEWED_TREE,API_PREVIOUS_IMAGE,API_PREVIOUS_WEB_RECEIPT)
     def api_edge(tip, candidate):
-        if not (api_bridge and tip["source"]==api_base and candidate in (api_bridge,product_bridge)):
+        if not (api_bridge and candidate is not None and tip["source"]==api_base
+                and candidate in (api_bridge,product_bridge)):
             return False
         require(tip["receipt_sha256"]==api_web_receipt and re.fullmatch(r"[0-9a-f]{40}",api_bridge),
                 "API bridge Web predecessor differs")
