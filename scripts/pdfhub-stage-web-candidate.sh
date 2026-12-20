@@ -12,23 +12,48 @@ KEY_SHA=8e8ec5bcd4158413f33df62051ffc368cc509235986faaa1ef1def299a1d7cb5
 die() { printf 'PDFHUB_WEB_BUILD_BLOCKED=%s\n' "$*" >&2; exit 1; }
 [[ "${PDFHUB_STAGE_APPROVAL:-}" == APPROVED_PRIVATE_STAGE_BUILD_ONLY ]] || die "Explicit Web-only build acknowledgement required"
 mode=repair
+api_mode=0
+component=web
+API_BASE=30977cd42df1b235896fe23f644e2fbb59553ea5
+API_TREE=777d81f94af859bdf64630b018d95aa5c322c20c
+API_IMAGE=sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f
+API_WEB_RECEIPT=32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1
+if [[ "${1:-}" == --api-private-engine ]]; then
+    [[ $# == 5 && "${PDFHUB_STAGE_API_APPROVAL:-}" == APPROVED_EXACT_API_STAGE_BUILD_ONLY
+       && ! -v PDFHUB_STAGE_STANDING_DIGEST && ! -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]] || die "Exact API private build approval only"
+    api_mode=1
+    component=api
+fi
 private_engine=0
 publication_event=workflow_dispatch
 baseline_source=92fc7f968cad14b7a664caa3c53e698c34114269
 [[ "$(id -u)" != 0 && -z "${DOCKER_HOST:-}" && -z "${BUILDX_BUILDER:-}" && -z "${DOCKER_CONTEXT:-}" ]] || die "Existing non-root isolated context only"
 deadline_check() {
     local info
-    info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py "$@")"
+    if [[ "$api_mode" == 1 ]]; then
+        info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --api-window "$@")"
+    else
+        info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py "$@")"
+    fi
     read -r deadline_seconds deadline_seal <<<"$info"
     [[ "$deadline_seconds" =~ ^[1-9][0-9]{0,3}$ && "$deadline_seal" =~ ^[a-f0-9]{64}$ ]] || die "Invalid deadline proof"
     [[ -z "${PDFHUB_BUILD_WINDOW_SEAL:-}" || "$deadline_seal" == "$PDFHUB_BUILD_WINDOW_SEAL" ]] || die "Private deadline enrollment changed"
 }
 deadline_recheck() {
-    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+    if [[ "$api_mode" == 1 || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         deadline_check "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$PDFHUB_BUILD_WINDOW_SEAL"
     fi
 }
-if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+if [[ "$api_mode" == 1 ]]; then
+    [[ "$2" =~ ^[a-f0-9]{40}$ && "$3" =~ ^[1-9][0-9]*$ && "$4" =~ ^[1-9][0-9]*$ && "$5" =~ ^[a-f0-9]{64}$ ]] || die "Exact API publication pins required"
+    if [[ ! -v PDFHUB_BUILD_WINDOW_SEAL ]]; then
+        deadline_check "$2" "$3" "$4" "sha256:$5"
+        export PDFHUB_BUILD_WINDOW_SEAL="$deadline_seal"
+        exec /usr/bin/timeout --signal=TERM --kill-after=10s "$((deadline_seconds - 15))s" /bin/bash "$ROOT/scripts/pdfhub-stage-web-candidate.sh" "$@"
+    fi
+    deadline_check "$2" "$3" "$4" "sha256:$5" "$PDFHUB_BUILD_WINDOW_SEAL"
+    python3 -I -B scripts/pdfhub-web-build-deadline.py --verify-timeout-parent "$PPID" "$ROOT/scripts/pdfhub-stage-web-candidate.sh"
+elif [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
     [[ -v PDFHUB_STAGE_STANDING_DIGEST && $# == 1 && "$1" == --discover-next-private-engine && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Bounded private deadline mode only"
     deadline_check
     if [[ ! -v PDFHUB_BUILD_WINDOW_SEAL ]]; then
@@ -51,7 +76,12 @@ fi
 discover_next() {
     python3 -B scripts/pdfhub-web-discover.py "${bridge:?approved bridge required}" "${PDFHUB_STAGE_PILOT_ISSUED_AT:?approved issue time required}" "${PDFHUB_STAGE_PILOT_EXPIRES_AT:?approved expiry required}"
 }
-if [[ $# != 0 ]]; then
+if [[ "$api_mode" == 1 ]]; then
+    mode=api
+    private_engine=1
+    baseline_source="$API_BASE"
+    SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
+elif [[ $# != 0 ]]; then
     mode=update
     if [[ "$1" == --next-update || "$1" == --discover-next || "$1" == --discover-next-private-engine ]]; then
         [[ "${PDFHUB_STAGE_NEXT_APPROVAL:-}" == APPROVED_NEXT_PRIVATE_STAGE_BUILD_ONLY ]] || die "Separate next pilot build acknowledgement required"
@@ -121,6 +151,12 @@ DISCOVERY_PINS
     [[ "$SOURCE" != "$baseline_source" && "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
 fi
 check_next_publication() {
+    if [[ "$mode" == api ]]; then
+        [[ "$(git --no-replace-objects rev-parse "$SOURCE^{tree}")" == "$API_TREE"
+           && "$(git --no-replace-objects rev-list --parents -n1 "$SOURCE")" == "$SOURCE $API_BASE"
+           && "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" == "$SOURCE" ]] || die "Exact approved API main/tree/parent changed"
+        return 0
+    fi
     [[ "$mode" == next ]] || return 0
     local metadata
     metadata="$(discover_next)"
@@ -234,7 +270,7 @@ start_private_engine() {
     [[ "$(systemctl --user show "$engine_unit.service" -p LoadState --value)" == not-found ]] || die "Fresh engine unit required"
     local -a deadline_unit=() engine_launch=(systemd-run)
     local engine_seconds=0 unit_object
-    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+    if [[ "$api_mode" == 1 || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         deadline_recheck
         engine_seconds=$((deadline_seconds - 25))
         deadline_unit=(--property="RuntimeMaxSec=${engine_seconds}s" --property=TimeoutStartSec=12s --property=TimeoutStopSec=10s --property=Type=simple --property=NotifyAccess=none --property=Restart=no)
@@ -315,7 +351,11 @@ if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branc
     raise SystemExit("Exact authorized signed source run/artifact mismatch")
 PIN_CHECK
     git merge-base --is-ancestor "$baseline_source" "$SOURCE" || die "Not a descendant of accepted Web source"
-    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+    if [[ "$api_mode" == 1 ]]; then
+        python3 -I -B scripts/pdfhub-stage-api-source.py publication "$work/run.json" "$work/artifact.json" \
+            "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
+        check_next_publication
+    elif [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         [[ "$mode" == next && "$standing" == 1 ]] || die "Protected dependency publication only"
         # The exact projection is already part of discovery; re-run the same
         # trusted entrypoint at this verification boundary, before building.
@@ -375,7 +415,10 @@ git archive --format=tar --prefix="rcat-pdfhub-source-$SOURCE/" "$SOURCE" > "$wo
 gzip -dc "$archive" > "$work/signed.tar"
 cmp "$work/signed.tar" "$work/local.tar" || die "Local source archive differs"
 mkdir "$work/context"
-git archive "$SOURCE" apps/web | tar -xf - -C "$work/context"
+git archive "$SOURCE" "apps/$component" | tar -xf - -C "$work/context"
+if [[ "$api_mode" == 1 ]]; then
+    python3 -I -B scripts/pdfhub-stage-api-source.py inputs "$receipt" "$work/context" "$SOURCE"
+else
 python3 - "$receipt" "$work/context" "$SOURCE" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
@@ -391,11 +434,32 @@ for filename, key in (("Dockerfile", "dockerfile_sha256"), ("package-lock.json",
     if hashlib.sha256((root / "apps/web" / filename).read_bytes()).hexdigest() != row[key]:
         raise SystemExit("Signed build input differs")
 PY
-echo "PDFHUB_WEB_SOURCE_ATTESTATION=PASS"
+fi
+echo "PDFHUB_${component^^}_SOURCE_ATTESTATION=PASS"
 # Fail closed if main, required CI, publication or approved window changed
 # while the source archive was being retrieved/verified.
 check_next_publication
-if [[ "$mode" == next ]]; then
+if [[ "$api_mode" == 1 ]]; then
+    deadline_recheck
+    python3 -I -B - "$out" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$PDFHUB_BUILD_WINDOW_SEAL" <<'API_RESERVATION'
+import json,os,sys
+from pathlib import Path
+out=Path(sys.argv[1])
+source,run,artifact,wrapper,window=sys.argv[2:]
+with (out/("api-build-"+source+".attempt.json")).open("x",encoding="ascii") as f:
+    os.fchmod(f.fileno(),0o600)
+    json.dump(dict(kind="rcat.pdfhub.api.build-attempt.v1",source=source,run_id=int(run),
+                   artifact_id=int(artifact),wrapper_digest=wrapper,window_sha256=window,
+                   deployment_authorized=False),f,sort_keys=True)
+    f.flush()
+    os.fsync(f.fileno())
+fd=os.open(out,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+try:
+    os.fsync(fd)
+finally:
+    os.close(fd)
+API_RESERVATION
+elif [[ "$mode" == next ]]; then
     if [[ "$recovery_mode" == RECOVERY ]]; then
         [[ "$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-reserve "$baseline_source" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER")" == RECOVERY ]] || die "Exact recovery reservation refused"
         echo "PDFHUB_WEB_BUILD_RECOVERY=RESERVED"
@@ -408,19 +472,36 @@ if [[ "$private_engine" == 1 ]]; then
     start_private_engine
     check_next_publication
 fi
-candidate="$(mktemp -d "$out/pdfhub-stage-web-${SOURCE:0:12}-XXXXXX")"
-archive="$candidate/web.oci.tar"
+candidate="$(mktemp -d "$out/pdfhub-stage-$component-${SOURCE:0:12}-XXXXXX")"
+archive="$candidate/$component.oci.tar"
 : > "$archive"
 docker --context "$context" buildx build --builder "$builder" --platform linux/amd64 \
     --provenance=mode=max,version=v1 \
     --label "org.opencontainers.image.revision=$SOURCE" \
     --label 'org.opencontainers.image.source=https://github.com/yiwssx/rcat-pdf-hub' \
-    --output "type=oci,dest=$archive,name=rcat-pdf-hub/web:stage-$SOURCE" "$work/context/apps/web"
+    --output "type=oci,dest=$archive,name=rcat-pdf-hub/$component:stage-$SOURCE" "$work/context/apps/$component"
 chmod 600 "$archive"
 # A drifted or expired next-pilot publication must not be signed after build.
 # The attempt and any partial output remain for explicit reconciliation.
 check_next_publication
-if [[ "$mode" == next ]]; then
+if [[ "$api_mode" == 1 ]]; then
+    stop_private_engine || die "Private API engine cleanup unconfirmed; preserve attempt"
+    check_next_publication
+    deadline_recheck
+    api_pins=("$SOURCE" "$API_TREE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$API_IMAGE" "$API_WEB_RECEIPT")
+    python3 -I -B scripts/pdfhub-stage-oci.py api-update-receipt "$candidate" "$pub" "${api_pins[@]}" >/dev/null
+    deadline_recheck
+    openssl dgst -sha256 -sign "$priv" -out "$candidate/api-replacement.sig" "$candidate/api-replacement.json"
+    chmod 600 "$candidate/api-replacement.sig"
+    python3 -I -B scripts/pdfhub-stage-oci.py api-update-verify "$candidate" "$pub" "${api_pins[@]}"
+    check_next_publication
+    deadline_recheck
+    echo "PDFHUB_API_PRIVATE_CANDIDATE=$candidate"
+    echo "PDFHUB_API_SIGNED_CANDIDATE=PASS"
+    echo "PDFHUB_OTHER_COMPONENTS_REBUILT=NONE"
+    echo "PDFHUB_PRODUCTION_MUTATION=NONE"
+    exit 0
+elif [[ "$mode" == next ]]; then
     python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" "$baseline_source" >/dev/null
 elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null

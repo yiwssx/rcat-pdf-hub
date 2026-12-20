@@ -1,0 +1,79 @@
+"""API successor receipt tests reuse the existing OCI fixture and signer."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from test_pdfhub_stage_oci import fixture, stage, sign, signing_pair
+
+SOURCE = "a" * 40
+TREE = "b" * 40
+RUN = 123
+ARTIFACT = 456
+WRAPPER = "sha256:" + "c" * 64
+PREDECESSOR = "sha256:" + "d" * 64
+WEB_RECEIPT = "e" * 64
+PINS = dict(source=SOURCE, tree=TREE, run_id=RUN, artifact_id=ARTIFACT,
+            wrapper_digest=WRAPPER, baseline_api_image=PREDECESSOR,
+            baseline_web_receipt=WEB_RECEIPT)
+
+
+class ApiReceiptTests(unittest.TestCase):
+    def test_exact_signed_api_update_and_refusals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            private, public = signing_pair(directory)
+            fixture(directory / "api.oci.tar", source_sha=SOURCE)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(public)):
+                path = stage.write_api_update(directory, public, **PINS)
+                sign(path, private)
+                actual = stage.verify_api_update(directory, public, **PINS)
+                self.assertEqual(actual["component"], "api")
+                self.assertEqual(actual["source_tree"], TREE)
+                self.assertEqual(actual["image"]["image_source_sha"], SOURCE)
+                self.assertTrue(actual["staging_only"])
+                for key, bad in (("source", "f"*40), ("tree", "f"*40),
+                                 ("run_id", RUN+1), ("artifact_id", ARTIFACT+1),
+                                 ("wrapper_digest", "sha256:"+"f"*64),
+                                 ("baseline_api_image", "sha256:"+"f"*64),
+                                 ("baseline_web_receipt", "f"*64)):
+                    with self.subTest(key=key), self.assertRaises(stage.EvidenceError):
+                        stage.verify_api_update(directory, public, **(PINS | {key:bad}))
+                with self.assertRaises(FileExistsError):
+                    stage.write_api_update(directory, public, **PINS)
+                mutated = json.loads(path.read_bytes())
+                mutated["production_unchanged"] = False
+                path.write_text(json.dumps(mutated))
+                with self.assertRaises(stage.EvidenceError):
+                    stage.verify_api_update(directory, public, **PINS)
+                # Even a signer cannot make production/other component admissible.
+                sign(path, private)
+                with self.assertRaises(stage.EvidenceError):
+                    stage.verify_api_update(directory, public, **PINS)
+
+    def test_wrong_signer_and_replay_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            private, public = signing_pair(directory)
+            fixture(directory / "api.oci.tar", source_sha=SOURCE)
+            with self.assertRaises(stage.EvidenceError):
+                stage.write_api_update(directory, public, **PINS)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(public)):
+                with self.assertRaises(stage.EvidenceError):
+                    stage.write_api_update(directory, public,
+                        **(PINS | {"baseline_api_image":stage._inspect_approved_archive(
+                            directory / "api.oci.tar", SOURCE, approved_web_source=SOURCE)["image_manifest_digest"]}))
+
+    def test_archive_tamper_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            private, public = signing_pair(directory)
+            archive = directory / "api.oci.tar"
+            fixture(archive, source_sha=SOURCE)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(public)):
+                path = stage.write_api_update(directory, public, **PINS)
+                sign(path, private)
+                fixture(archive, source_sha=SOURCE, broken_layer=True)
+                with self.assertRaises(stage.EvidenceError):
+                    stage.verify_api_update(directory, public, **PINS)

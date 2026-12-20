@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
+from datetime import datetime, timedelta, timezone
 import os
 import socket
 import subprocess
@@ -23,6 +25,7 @@ import stat
 import tarfile
 import tempfile
 import time
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "rcat-pdfhub-stage"
@@ -565,6 +568,404 @@ WEB_REPAIR_IPAM = {"networks": {"stage_data": {"internal": True, "ipam": {
     "driver": "default", "config": [{"subnet": "172.16.0.0/27"}]}}}}
 
 
+API_SERVICES = ("api", "worker-interactive", "worker", "worker-heavy")
+
+
+def api_update_plan(old_plan, image):
+    """Only the four consumers of the signed API image can change."""
+    services = old_plan["services"]
+    expected = set(API_SERVICES) | {"web", "gotenberg", *VENDOR_NAMES}
+    need(old_plan["name"] == PROJECT and set(services) == expected
+         and OCI_ID.fullmatch(image) is not None, "Unexpected Stage API plan")
+    old = services["api"]["image"]
+    need(all(services[name]["image"] == old for name in API_SERVICES)
+         and image not in {value["image"] for value in services.values()},
+         "API baseline or sibling image differs")
+    override = {"services": {name: {"image": image} for name in API_SERVICES}}
+    new = {**old_plan, "services": {
+        name: {**value, **override["services"].get(name, {})}
+        for name, value in services.items()}}
+    return new, override
+
+
+def verify_api_replaced(before, after):
+    expected = set(API_SERVICES) | {"web", "gotenberg", *VENDOR_NAMES}
+    need(set(before) == set(after) == expected
+         and len(set(before.values())) == len(set(after.values())) == len(expected)
+         and all(type(v) is str and re.fullmatch(r"[a-f0-9]{64}", v)
+                 for v in (*before.values(), *after.values())),
+         "Incomplete Stage API container inventory")
+    need(all(after[name] not in before.values() if name in API_SERVICES
+             else after[name] == before[name] for name in expected),
+         "API replacement changed a sibling or failed to replace a target")
+
+
+API_AUTHORITY = "api-update-authorization.json"
+API_CONSUMED = "api-update-consumed.json"
+API_ACCEPTED = "api-update-accepted.json"
+API_OVERRIDE = "stage-api-update.json"
+API_CUSTODY = Path("/var/lib/rcat-pdfhub-stage-intake/pending-v1")
+API_WEB_ANCHOR = "32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1"
+# This exact single change only; new API releases require separate review.
+API_REVIEWED_TREE = "777d81f94af859bdf64630b018d95aa5c322c20c"
+API_MAIN_BASE = "30977cd42df1b235896fe23f644e2fbb59553ea5"
+
+
+def _api_json(path):
+    _protected(path)
+    need(0 < path.stat().st_size <= 16384, "Invalid API evidence size")
+    def unique(pairs):
+        need(len(dict(pairs)) == len(pairs), "Duplicate API evidence field")
+        return dict(pairs)
+    raw = path.read_bytes()
+    return raw, json.loads(raw, object_pairs_hook=unique)
+
+
+def _api_time(value):
+    need(type(value) is str and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value),
+         "Invalid API authority timestamp")
+    return datetime.strptime(value,"%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def api_authorization(value, machine, *, now=None):
+    fields = {"kind","request_id","machine_id","source","tree","run_id","artifact_id",
+              "wrapper_digest","baseline_api_image","baseline_web_receipt",
+              "receipt_sha256","manifest","issued_at","expires_at"}
+    need(type(value) is dict and set(value) == fields
+         and value["kind"] == "rcat.pdfhub.stage.exact-api-update.v1", "Invalid API authority shape")
+    for k,size in (("request_id",32),("machine_id",32),("source",40),("tree",40),("receipt_sha256",64)):
+        need(type(value[k]) is str and re.fullmatch(r"[a-f0-9]{%d}" % size,value[k])
+             and value[k] != "0"*size, "Invalid API authority identity")
+    need(value["machine_id"] == machine and all(type(value[k]) is int and value[k] > 0
+         for k in ("run_id","artifact_id")), "API authority machine or source publication differs")
+    for k in ("wrapper_digest","baseline_api_image","manifest"):
+        need(type(value[k]) is str and OCI_ID.fullmatch(value[k]), "Invalid API authority digest")
+    need(value["tree"] == API_REVIEWED_TREE
+         and value["source"] != API_MAIN_BASE
+         and value["baseline_api_image"] == WEB_REPAIR_APPS["api"]
+         and value["baseline_web_receipt"] == API_WEB_ANCHOR
+         and value["manifest"] != value["baseline_api_image"],
+         "Wrong exact accepted API/Web predecessor")
+    start,end = _api_time(value["issued_at"]),_api_time(value["expires_at"])
+    need(start < end <= start + timedelta(minutes=30), "Invalid API authority window")
+    if now is not None:
+        need(start <= now < end, "Inactive API authority")
+    return value
+
+
+def _api_pins(q):
+    return {k:q[k] for k in ("source","tree","run_id","artifact_id","wrapper_digest",
+                             "baseline_api_image","baseline_web_receipt")}
+
+
+def _api_candidate(q):
+    directory = API_CUSTODY / q["receipt_sha256"]
+    _protected(directory,directory=True)
+    _protected(STAGE_KEY)
+    for name in ("api-replacement.json","api-replacement.sig","api.oci.tar"):
+        _protected(directory/name)
+    need(oci.sha256_path(directory/"api-replacement.json")==q["receipt_sha256"],
+         "Exact signed API receipt differs")
+    value=oci.verify_api_update(directory,STAGE_KEY,**_api_pins(q))
+    need(value["image"]["image_manifest_digest"]==q["manifest"], "API signed image differs")
+    return directory,value
+
+
+def _api_candidate_identity(directory):
+    result={}
+    for path in (STAGE_KEY, *(directory/name for name in
+                              ("api-replacement.json","api-replacement.sig","api.oci.tar"))):
+        _protected(path)
+        st=path.lstat()
+        result[str(path)]=(st.st_dev,st.st_ino,st.st_size,st.st_ctime_ns,st.st_mtime_ns)
+    return result
+
+
+def _api_write(path,value):
+    with path.open("x",encoding="ascii") as stream:
+        os.fchmod(stream.fileno(),0o600)
+        json.dump(value,stream,sort_keys=True,separators=(",",":"))
+        stream.flush()
+        os.fsync(stream.fileno())
+    fd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def accepted_api(machine):
+    """Read-only exact one-time API history; never infer a new baseline from Docker."""
+    accepted=STAGE_ROOT/API_ACCEPTED
+    consumed=STAGE_ROOT/API_CONSUMED
+    override=STAGE_ROOT/API_OVERRIDE
+    if not os.path.lexists(accepted):
+        need(not os.path.lexists(consumed) and not os.path.lexists(override),
+             "Unsettled native API transition")
+        return WEB_REPAIR_APPS["api"], ()
+    _,record=_api_json(accepted)
+    _,q=_api_json(consumed)
+    api_authorization(q,machine)
+    _,value=_api_candidate(q)
+    need(type(record) is dict and record == {
+        "kind":"rcat.pdfhub.stage.accepted-api.v1","authorization":q,
+        "independent_health_verified":True,"thai_upload_verified":True,
+        "unchanged_sibling_count":5,"production_execution_enabled":False},
+        "API accepted record differs")
+    _,actual=_api_json(override)
+    need(actual=={"services":{name:{"image":q["manifest"]} for name in API_SERVICES}},
+         "API accepted override differs")
+    return value["image"]["image_manifest_digest"], (override,)
+
+
+def _thai_pdf_fixture():
+    objects = (b"<< /Type /Catalog /Pages 2 0 R >>",
+               b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+    data=bytearray(b"%PDF-1.4\n")
+    offsets=[0]
+    for n,body in enumerate(objects,1):
+        offsets.append(len(data))
+        data.extend(str(n).encode()+b" 0 obj\n"+body+b"\nendobj\n")
+    xref=len(data)
+    data.extend(b"xref\n0 4\n0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        data.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    data.extend(b"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n"+
+                str(xref).encode()+b"\n%%EOF\n")
+    return bytes(data)
+
+
+def _stage_request(method,path,api_key,*,body=None,content_type=None):
+    need(path=="/api/v1/files" or re.fullmatch(
+        r"/api/v1/files/[a-f0-9-]{36}(/download)?",path),"Unexpected Stage smoke route")
+    headers={"X-API-Key":api_key}
+    if content_type:
+        headers["Content-Type"]=content_type
+    connection=http.client.HTTPConnection("127.0.0.1",PORT,timeout=15)
+    try:
+        connection.request(method,path,body=body,headers=headers)
+        response=connection.getresponse()
+        data=response.read(65537)
+        need(response.status==200 and len(data)<=65536,"Stage Thai file smoke refused")
+        return data,response.getheader("Content-Disposition") or ""
+    finally:
+        connection.close()
+
+
+def verify_thai_upload(api_key):
+    """Real local Stage upload/download of an isolated, non-user PDF fixture."""
+    name="รายงานทดสอบภาษาไทย.pdf"
+    pdf=_thai_pdf_fixture()
+    boundary="rcat-api-smoke-"+os.urandom(12).hex()
+    body=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n"
+          "Content-Type: application/pdf\r\n\r\n").encode("utf-8")+pdf+f"\r\n--{boundary}--\r\n".encode()
+    data,_=_stage_request("POST","/api/v1/files",api_key,body=body,
+                          content_type="multipart/form-data; boundary="+boundary)
+    record=json.loads(data)
+    identifier=record.get("id")
+    need(type(identifier) is str and re.fullmatch(
+        r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",identifier)
+         and record.get("original_name")==name and record.get("content_type")=="application/pdf"
+         and record.get("sha256")==hashlib.sha256(pdf).hexdigest(),"Thai upload identity differs")
+    path="/api/v1/files/"+identifier
+    received,header=_stage_request("GET",path+"/download",api_key)
+    need(received==pdf and name in unquote(header),"Thai download bytes or filename differs")
+    # Only delete the just-created exact verified fixture, never other data.
+    removed,_=_stage_request("DELETE",path,api_key)
+    need(json.loads(removed).get("deleted")==[identifier],"Thai smoke fixture cleanup refused")
+
+
+API_OBSERVATION = "api-update-observation.json"
+
+
+def _api_idle(worker_id):
+    # Read actual DB jobs and RQ lengths from the exact old worker; do not
+    # invoke registry cleanup, drain queues, cancel jobs or expose secrets.
+    code = """
+import json
+from sqlalchemy import select, func
+from app.db import SessionLocal
+from app.models import JobRecord
+from app.queue import all_processing_queues
+with SessionLocal() as db:
+    active=db.scalar(select(func.count()).select_from(JobRecord).where(JobRecord.status.in_(("queued","running"))))
+queues={q.name:q.count+q.connection.zcard(q.started_job_registry.key) for q in all_processing_queues()}
+print(json.dumps({"queues":queues,"active":active}))
+"""
+    need(re.fullmatch(r"[a-f0-9]{64}",worker_id),"Invalid Stage worker identity")
+    value=json.loads(_docker("exec",worker_id,"python","-c",code))
+    need(type(value) is dict and set(value)=={"queues","active"},"Missing Stage idle observation")
+    verify_idle(value["queues"],value["active"])
+
+
+def _stage_resource_digest():
+    # Container membership can change, but the isolated network and volume
+    # identities/configuration must not. No data paths are traversed.
+    records={}
+    for key in VOLUME_KEYS:
+        row=json.loads(_docker("volume","inspect",PROJECT+"_"+key))[0]
+        records["volume:"+key]={k:row.get(k) for k in
+            ("Name","CreatedAt","Driver","Labels","Mountpoint","Options","Scope")}
+    for key in ("stage_data","stage_app","stage_edge"):
+        row=json.loads(_docker("network","inspect",PROJECT+"_"+key))[0]
+        records["network:"+key]={k:row.get(k) for k in
+            ("Id","Name","Created","Driver","Internal","IPAM","Labels","Options","Scope")}
+    return hashlib.sha256(json.dumps(records,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+
+def _api_stage_plan(machine):
+    prior,overrides,_=accepted_web(machine)
+    need(prior["receipt_sha256"]==API_WEB_ANCHOR,"API Web predecessor changed")
+    base=STAGE_ROOT/"initial-compose.json"
+    ipam=STAGE_ROOT/"stage-data-ipam.json"
+    for path in (base,ipam):
+        _protected(path)
+    initial=compose_plan(WEB_REPAIR_APPS,WEB_REPAIR_VENDORS)
+    need(json.loads(base.read_bytes())==initial and json.loads(ipam.read_bytes())==WEB_REPAIR_IPAM,
+         "Protected Stage model differs")
+    chain,_=_web_update_chain(True)
+    plan=compose_plan(dict(WEB_REPAIR_APPS,web=prior["manifest"]),WEB_REPAIR_VENDORS)
+    paths=(base,ipam,*chain,*overrides)
+    prefix=("compose","--project-name",PROJECT,"--project-directory",str(STAGE_ROOT),"--env-file","/dev/null")
+    for path in paths:
+        prefix+=("-f",str(path))
+    return prior,plan,prefix
+
+
+def _api_image_import(directory,q,value):
+    image=q["manifest"]
+    source=q["source"]
+    tag="rcat-pdf-hub/api:stage-"+source
+    archive=directory/"api.oci.tar"
+    need(oci.sha256_path(archive)==value["image"]["archive_sha256"],"API archive changed")
+    tags=_docker("image","ls","--format","{{.Repository}}:{{.Tag}}").splitlines()
+    if tag not in tags:
+        with tempfile.TemporaryDirectory(prefix="pdfhub-api-load-",dir=STAGE_ROOT) as tmp:
+            dest=Path(tmp)/"api.tar"
+            need(_docker_archive(archive,dest,image,tag)==image,"API manifest differs")
+            need(oci.sha256_path(archive)==value["image"]["archive_sha256"],"API archive changed")
+            _docker("image","load","--input",str(dest),timeout=900)
+    rows=json.loads(_docker("image","inspect",tag))
+    need(len(rows)==1 and rows[0]["Id"]==image and rows[0]["Os"]=="linux"
+         and rows[0]["Architecture"]=="amd64","Actual API Engine ID differs")
+    labels=rows[0]["Config"]["Labels"]
+    need(labels.get("org.opencontainers.image.revision")==source
+         and labels.get("org.opencontainers.image.source")==oci.SOURCE_REPO,"Loaded API source differs")
+
+
+def _api_context(machine):
+    need(os.geteuid()==0 and sys.flags.isolated and sys.dont_write_bytecode,
+         "Isolated root Stage API executor required")
+    need(Path("/etc/machine-id").read_text("ascii").strip()==machine
+         and re.fullmatch(r"[a-f0-9]{32}",machine),"Wrong Stage machine")
+    _protected(STAGE_ROOT,directory=True)
+    sock=Path("/var/run/docker.sock").stat()
+    need(stat.S_ISSOCK(sock.st_mode) and sock.st_uid==0,"Local Docker socket required")
+
+
+def replace_healthy_api(machine):
+    """Consume the exact approved API update once, through the existing Stage runner."""
+    _api_context(machine)
+    fd=os.open(STAGE_ROOT,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        for name in (API_CONSUMED,API_ACCEPTED,API_OVERRIDE,API_OBSERVATION):
+            need(not os.path.lexists(STAGE_ROOT/name),"Existing API attempt; do not repeat")
+        raw,q=_api_json(STAGE_ROOT/API_AUTHORITY)
+        api_authorization(q,machine,now=datetime.now(timezone.utc))
+        directory=API_CUSTODY/q["receipt_sha256"]
+        identity=_api_candidate_identity(directory)
+        verified,value=_api_candidate(q)
+        need(verified==directory and _api_candidate_identity(directory)==identity,"API candidate changed during verification")
+        prior,old,prefix=_api_stage_plan(machine)
+        new,override=api_update_plan(old,q["manifest"])
+        env=_stage_env(STAGE_ROOT/"stage.env")
+        _require_containerd()
+        _validate_loaded(old)
+        _web_repair_networks(old)
+        before=_web_repair_inventory(old)
+        _observe_deployed(old)
+        _wait_web()
+        resources=_stage_resource_digest()
+        _api_idle(before["worker"])
+        def refresh():
+            need(_api_json(STAGE_ROOT/API_AUTHORITY)==(raw,q),"API authority changed")
+            api_authorization(q,machine,now=datetime.now(timezone.utc))
+            need(_api_candidate_identity(directory)==identity,"API candidate changed")
+        refresh()
+        _api_write(STAGE_ROOT/API_CONSUMED,q)
+        _api_write(STAGE_ROOT/API_OBSERVATION,dict(request_id=q["request_id"],containers=before,
+                                                   resources=resources,web=prior))
+        _api_image_import(directory,q,value)
+        _validate_loaded(new)
+        need(_web_repair_inventory(old)==before and _stage_resource_digest()==resources,"Stage inventory changed")
+        _api_idle(before["worker"])
+        refresh()
+        # Gracefully stop only the former API ingress before rechecking job
+        # state from the exact old worker. No work is cancelled or drained.
+        _docker("stop","--time","30",before["api"],timeout=45)
+        try:
+            _api_idle(before["worker"])
+            refresh()
+        except (StageError, OSError, ValueError, subprocess.SubprocessError):
+            _docker("start",before["api"],timeout=30)
+            raise
+        _api_write(STAGE_ROOT/API_OVERRIDE,override)
+        target=prefix+("-f",str(STAGE_ROOT/API_OVERRIDE))
+        _docker(*target,"config","--quiet",env=env)
+        _docker(*target,"up","--detach","--no-deps","--no-build","--pull","never",*API_SERVICES,
+                timeout=210,env=env)
+        _wait_web()
+        after=_web_repair_inventory(new)
+        verify_api_replaced(before,after)
+        _observe_deployed(new)
+        _web_repair_networks(new)
+        need(_stage_resource_digest()==resources,"Stage network or volume identity changed")
+        return {"status":"healthy","project":PROJECT,"component":"api","image":q["manifest"],
+                "receipt_sha256":q["receipt_sha256"],"unchanged_sibling_count":5,
+                "production_execution_enabled":False}
+    finally:
+        os.close(fd)
+
+
+def settle_healthy_api(machine):
+    """Independent readback in a separate isolated invocation; no redeploy or retry."""
+    _api_context(machine)
+    fd=os.open(STAGE_ROOT,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        need(not os.path.lexists(STAGE_ROOT/API_ACCEPTED),"API acceptance already exists")
+        _,q=_api_json(STAGE_ROOT/API_CONSUMED)
+        api_authorization(q,machine)  # a spent grant is historical evidence here
+        prior,old,_=_api_stage_plan(machine)
+        _,value=_api_candidate(q)
+        new,override=api_update_plan(old,q["manifest"])
+        _,actual=_api_json(STAGE_ROOT/API_OVERRIDE)
+        _,observed=_api_json(STAGE_ROOT/API_OBSERVATION)
+        need(actual==override and observed["request_id"]==q["request_id"] and observed["web"]==prior,
+             "API transition observations differ")
+        _require_containerd()
+        _validate_loaded(new)
+        _web_repair_networks(new)
+        inventory=_web_repair_inventory(new)
+        verify_api_replaced(observed["containers"],inventory)
+        _observe_deployed(new)
+        _wait_web()
+        need(_stage_resource_digest()==observed["resources"],"Stage resources changed")
+        verify_thai_upload(_stage_env(STAGE_ROOT/"stage.env")["PDFHUB_STAGE_ADMIN_API_KEY"])
+        need(_web_repair_inventory(new)==inventory and _stage_resource_digest()==observed["resources"],
+             "API runtime changed during independent upload")
+        _observe_deployed(new)
+        result={"kind":"rcat.pdfhub.stage.accepted-api.v1","authorization":q,
+                "independent_health_verified":True,"thai_upload_verified":True,
+                "unchanged_sibling_count":5,"production_execution_enabled":False}
+        _api_write(STAGE_ROOT/API_ACCEPTED,result)
+        return result
+    finally:
+        os.close(fd)
+
+
 def _web_repair_inventory(plan, *, failed_web=False):
     ids = _docker("ps", "-aq", "--no-trunc", "--filter",
                   "label=com.docker.compose.project=" + PROJECT).splitlines()
@@ -773,6 +1174,9 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
     baseline_apps = dict(WEB_REPAIR_APPS)
     if healthy_update:
         baseline_apps["web"] = prior[0]["manifest"] if next_pilot else oci.WEB_UPDATE_BASELINE_IMAGE
+    api_image, api_chain = accepted_api(machine_id)
+    need(next_pilot or not api_chain, "Historical Web repair cannot replace an accepted API")
+    baseline_apps["api"] = api_image
     old_plan = compose_plan(baseline_apps, WEB_REPAIR_VENDORS)
     plan = compose_plan({**baseline_apps, "web": image}, WEB_REPAIR_VENDORS)
     fd = os.open(STAGE_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -801,6 +1205,8 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
                           q["expected_web_image"]) == (source,receipt_sha256,machine_id,image,run_id,
                                                        prior[0]["manifest"]), "Web successor not reserved")
         need(not os.path.lexists(override), "Existing Web replacement requires reconciliation")
+        need(accepted_api(machine_id) == (api_image, api_chain), "Accepted API changed")
+        chain += api_chain
         env = _stage_env(STAGE_ROOT / "stage.env")
         _require_containerd()
         _validate_loaded(old_plan)
@@ -891,6 +1297,9 @@ def main() -> None:
     update.add_argument("--source", required=True)
     update.add_argument("--run-id", type=int, required=True)
     update.add_argument("--next-pilot", action="store_true", help="Separately approved exact next Web baseline only")
+    for mode in ("replace-healthy-api","settle-healthy-api"):
+        api = sub.add_parser(mode,help="Exact one-use approved API Stage continuation")
+        api.add_argument("--machine-id",required=True)
     args = parser.parse_args()
     if args.mode == "plan":
         result = compose_plan(image_ids(args.candidate, args.trusted_public_key),
@@ -905,6 +1314,10 @@ def main() -> None:
              and Path("/etc/machine-id").read_text("ascii").strip() == args.machine_id,
              "Wrong explicitly approved Stage host")
         print(json.dumps(_import_stage_images(args.candidate, args.receipt_sha256), sort_keys=True))
+    elif args.mode in ("replace-healthy-api","settle-healthy-api"):
+        os.umask(0o077)
+        fn=replace_healthy_api if args.mode=="replace-healthy-api" else settle_healthy_api
+        print(json.dumps(fn(args.machine_id),sort_keys=True))
     elif args.mode == "replace-healthy-web":
         os.umask(0o077)
         print(json.dumps(replace_healthy_web(args.candidate, args.receipt_sha256, args.machine_id,
