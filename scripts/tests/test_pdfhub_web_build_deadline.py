@@ -247,7 +247,8 @@ esac
         self.assertIn('--setenv="PATH=$engine_path"', b)
         self.assertIn('engine_path="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --engine-path)"', b)
         self.assertNotIn('export PATH="$engine_path"', b)
-        self.assertIn('[[ "$recovery_mode" == ORDINARY && ! -e "$existing_attempt" && ! -L "$existing_attempt" ]]', b)
+        self.assertIn('[[ "$recovery_mode" == ORDINARY ]]', b)
+        self.assertIn('[[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]]', b)
         self.assertLess(b.index("--recovery-reserve"), b.index("    start_private_engine\n", b.index("--recovery-reserve")))
         self.assertLess(b.index("--recovery-verify"), b.index("<<\'ENROLLMENT_BINDING\'"))
         for token in ("--kill-after=10s", 'RuntimeMaxSec=${engine_seconds}s', "RuntimeMaxUSec", '12s systemd-run',

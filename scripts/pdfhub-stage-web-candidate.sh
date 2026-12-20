@@ -81,7 +81,8 @@ if [[ $# != 0 ]]; then
             recovery_mode="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-check "$baseline_source")"
         fi
         if [[ "$recovery_mode" != RECOVERY ]]; then
-            [[ "$recovery_mode" == ORDINARY && ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"
+            [[ "$recovery_mode" == ORDINARY ]] || die "Unknown build recovery mode"
+            [[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"
         fi
         metadata="$(discover_next)"
         if [[ "$metadata" == null ]]; then
