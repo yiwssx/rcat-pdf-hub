@@ -80,8 +80,10 @@ for forbidden in ("packages: write", "contents: write", "docker build",
 # separate private build/activation authorities are NOT changed.
 assert not re.search(r"(?m)^  (?:pull_request|pull_request_target|schedule):", pdf_signer)
 for marker in (
-    "branches: [main]", "      - 'apps/web/app/globals.css'",
-    "      - 'apps/web/app/app-v3.css'", "      - 'apps/web/app/components/v3-ui.tsx'",
+    "branches: [main]", "      - 'apps/web/app/**'",
+    "      - 'apps/web/components/**'", "      - 'apps/web/lib/**'",
+    "startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:')",
+    "startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-product:')",
     "github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE",
     "PILOT_EXACT_SOURCE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE }}",
     "github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE",

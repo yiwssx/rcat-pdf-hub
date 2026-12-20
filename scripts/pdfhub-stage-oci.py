@@ -30,6 +30,10 @@ DIGEST_RE = re.compile(r"^sha256:([0-9a-f]{64})$")
 SLSA_TYPE = "https://slsa.dev/provenance/v1"
 ATTEST_TYPE = "attestation-manifest"
 MAX_JSON_BLOB = 32 * 1024 * 1024
+API_WEB_SOURCE = "30977cd42df1b235896fe23f644e2fbb59553ea5"
+API_REVIEWED_TREE = "3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7"
+API_PREVIOUS_IMAGE = "sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f"
+API_PREVIOUS_WEB_RECEIPT = "32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1"
 
 
 class EvidenceError(ValueError):
@@ -418,7 +422,132 @@ def verify_web_update(directory: Path, public_key: Path, source: str, run_id: in
     return value
 
 
-def published_predecessor(output, public_key, bridge, *, first_bridge=None):
+def api_update_receipt(directory: Path, public_key: Path, *, source: str, tree: str,
+                       run_id: int, artifact_id: int, wrapper_digest: str,
+                       baseline_api_image: str, baseline_web_receipt: str) -> dict:
+    """One exact reviewed API build, using the already enrolled Stage signer.
+
+    The caller verifies the owner-authorized source/run/artifact/tree against
+    GitHub and the actual predecessor against the protected live Stage state;
+    the signed receipt binds all of those measured pins to the OCI bytes.
+    No API receipt is eligible for the existing Web admission path.
+    """
+    require(all(type(v) is str and re.fullmatch(r"[a-f0-9]{40}", v)
+                and v != "0" * 40 for v in (source, tree))
+            and source != SOURCE_SHA and type(run_id) is int and run_id > 0
+            and run_id != SOURCE_SIGNING_RUN
+            and type(artifact_id) is int and artifact_id > 0
+            and type(wrapper_digest) is str and DIGEST_RE.fullmatch(wrapper_digest)
+            and type(baseline_api_image) is str and DIGEST_RE.fullmatch(baseline_api_image)
+            and type(baseline_web_receipt) is str
+            and re.fullmatch(r"[a-f0-9]{64}", baseline_web_receipt),
+            "Exact API source publication and Stage predecessor required")
+    require(public_key.is_file() and not public_key.is_symlink()
+            and sha256_path(public_key) == WEB_SIGNER_KEY_SHA,
+            "Untrusted existing Stage signer")
+    # Reuse the common archive verifier, including all layer, config, image
+    # and image-bound BuildKit SLSA checks. The approved-source argument is
+    # historical naming; its value is the independently approved API SHA.
+    observed = _inspect_approved_archive(directory / "api.oci.tar", source,
+                                         approved_web_source=source)
+    require(observed["image_manifest_digest"] != baseline_api_image,
+            "API baseline cannot be replayed")
+    return dict(schema_version=1, kind="rcat.pdfhub.private-staging-api-update",
+                source_repository=SOURCE_REPO, reviewed_source_sha=source,
+                source_tree=tree, signed_source_inputs_run_id=run_id,
+                source_artifact_id=artifact_id, source_wrapper_digest=wrapper_digest,
+                baseline_api_image_id=baseline_api_image,
+                baseline_web_receipt_sha256=baseline_web_receipt,
+                operator_public_key_sha256=WEB_SIGNER_KEY_SHA, component="api",
+                image=observed, staging_only=True, production_unchanged=True)
+
+
+def write_api_update(directory: Path, public_key: Path, **pins) -> Path:
+    value = api_update_receipt(directory, public_key, **pins)
+    path = directory / "api-replacement.json"
+    with path.open("x", encoding="utf-8") as stream:
+        path.chmod(0o600)
+        stream.write(json.dumps(value, sort_keys=True, indent=2) + "\n")
+    return path
+
+
+def verify_api_update(directory: Path, public_key: Path, **pins) -> dict:
+    receipt = directory / "api-replacement.json"
+    signature = directory / "api-replacement.sig"
+    require(all(p.is_file() and not p.is_symlink() for p in (receipt, signature, public_key)),
+            "Missing regular API update evidence")
+    require(sha256_path(public_key) == WEB_SIGNER_KEY_SHA
+            and 0 < receipt.stat().st_size <= 16384
+            and 0 < signature.stat().st_size <= 16384, "Invalid API signer or evidence size")
+    raw = receipt.read_bytes()
+    require(_verify_web_signature(raw, public_key, signature), "API update signature verification FAIL")
+    value = json.loads(raw)
+    require(value == api_update_receipt(directory, public_key, **pins),
+            "API update signed receipt or archive differs")
+    return value
+
+
+
+# The product rollout merge is tooling only, never an API publication. Compare
+# its entire Git delta to the separately enrolled, verified signed API child.
+_PRODUCT_TOOLING = frozenset({
+    b".github/workflows/manual-signed-source-inputs.yml",
+    b"scripts/pdfhub-stage-api-source.py",
+    b"scripts/pdfhub-stage-oci.py",
+    b"scripts/pdfhub-stage-web-candidate.sh",
+    b"scripts/pdfhub-web-build-deadline.py",
+    b"scripts/pdfhub-web-discover.py",
+    b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/tests/test_pdfhub_stage_runtime.py",
+    b"scripts/tests/test_pdfhub_web_discover.py",
+    b"scripts/tests/test_pdfhub_web_publisher_guard.py",
+    b"scripts/validate-release-policy.py",
+})
+
+
+def verify_web_product_tooling(api_bridge, tooling, tree, git):
+    require(all(isinstance(v,str) and re.fullmatch(r"[a-f0-9]{40}",v) and v!="0"*40
+                for v in (api_bridge,tooling,tree)) and api_bridge!=tooling,
+            "Invalid product Web bridge pins")
+    require(git("rev-list","--parents","-n","1",tooling).split()==[tooling.encode(),api_bridge.encode()]
+            and git("rev-parse",tooling+"^{tree}").strip()==tree.encode(),
+            "Product Web bridge ancestry or full tree changed")
+    rows=git("diff-tree","--no-commit-id","--raw","-r","-z",
+             "--no-renames","--no-abbrev",api_bridge,tooling,"--").split(b"\0")
+    require(rows[-1:]==[b""] and 3<=len(rows)<=2*len(_PRODUCT_TOOLING)+1
+            and len(rows)%2==1,
+            "Invalid product Web tooling delta")
+    paths=set()
+    for meta,path in zip(rows[0:-1:2],rows[1::2]):
+        m=re.fullmatch(rb":(100644|000000) 100644 ([a-f0-9]{40}) ([a-f0-9]{40}) ([AM])",meta)
+        require(path in _PRODUCT_TOOLING and path not in paths and m is not None
+                and m[2]!=m[3] and m[3]!=b"0"*40
+                and (m[4]==b"A" and m[1]==b"000000" and m[2]==b"0"*40
+                     or m[4]==b"M" and m[1]==b"100644" and m[2]!=b"0"*40),
+                "Unauthorized product Web tooling change")
+        paths.add(path)
+
+
+def _reviewed_web_bridge_kwargs():
+    api_bridge=os.environ.get("PDFHUB_STAGE_API_BRIDGE")
+    scope=os.environ.get("PDFHUB_STAGE_RELEASE_SCOPE")
+    tooling=os.environ.get("PDFHUB_STAGE_PRODUCT_BRIDGE")
+    tree=os.environ.get("PDFHUB_STAGE_PRODUCT_BRIDGE_TREE")
+    if not any(v is not None for v in (scope,tooling,tree)):
+        return dict(api_bridge=api_bridge)
+    require(scope=="reviewed-product-v1" and os.environ.get("PDFHUB_STAGE_STANDING_DIGEST"),
+            "Protected product Web bridge only")
+    def git(*args):
+        root=Path(__file__).resolve().parents[1]
+        raw=subprocess.run(["/usr/bin/git","--no-replace-objects",*args],cwd=root,
+                           check=True,stdout=subprocess.PIPE,timeout=20).stdout
+        require(0<len(raw)<=65536,"Invalid product Web Git evidence")
+        return raw
+    verify_web_product_tooling(api_bridge,tooling,tree,git)
+    return dict(api_bridge=api_bridge,product_bridge=tooling)
+
+
+def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_bridge=None, product_bridge=None):
     """Verify the builder's signed history up to the separately enrolled bridge.
 
     This is only publication provenance. The receiver has to establish the
@@ -440,9 +569,31 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None):
             and public_key.is_file() and not public_key.is_symlink() and sha256_path(public_key)==WEB_SIGNER_KEY_SHA,
             "Web builder enrollment or signer differs")
     protected(output,True)
+    api_base,api_tree,api_image,api_web_receipt=(API_WEB_SOURCE,API_REVIEWED_TREE,API_PREVIOUS_IMAGE,API_PREVIOUS_WEB_RECEIPT)
+    def api_edge(tip, candidate):
+        if not (api_bridge and candidate is not None and tip["source"]==api_base
+                and candidate in (api_bridge,product_bridge)):
+            return False
+        require(tip["receipt_sha256"]==api_web_receipt and re.fullmatch(r"[0-9a-f]{40}",api_bridge),
+                "API bridge Web predecessor differs")
+        matches=[p for p in output.iterdir() if re.fullmatch(
+            "pdfhub-stage-api-"+api_bridge[:12]+"-[A-Za-z0-9]{6,32}",p.name)]
+        require(len(matches)==1,"Missing or ambiguous exact signed API publication")
+        directory=matches[0]
+        protected(directory,True)
+        for name in ("api-replacement.json","api-replacement.sig","api.oci.tar"):
+            protected(directory/name)
+        value=json.loads(read(directory/"api-replacement.json"))
+        verify_api_update(directory,public_key,source=api_bridge,tree=api_tree,
+             run_id=value["signed_source_inputs_run_id"],artifact_id=value["source_artifact_id"],
+             wrapper_digest=value["source_wrapper_digest"],baseline_api_image=api_image,
+             baseline_web_receipt=api_web_receipt)
+        return True
     tip=web_anchor()
     seen={k:{v} for k,v in tip.items()}
     while tip["source"]!=bridge:
+        if bridge is not None and bridge in (api_bridge,product_bridge) and api_edge(tip,bridge):
+            return tip
         marker=output/("web-next-build-"+tip["source"]+".attempt.json")
         if bridge is None and not os.path.lexists(marker):
             break
@@ -457,7 +608,7 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None):
                 and reservation["kind"]=="rcat.pdfhub.web.next-build.attempt.v1"
                 and reservation["baseline"]==tip["source"] and reservation["deployment_authorized"] is False
                 and re.fullmatch(r"[0-9a-f]{40}",source) and source not in seen["source"]
-                and (tip==web_anchor() or reservation["bridge"]==tip["source"]),
+                and (tip==web_anchor() or reservation["bridge"]==tip["source"] or api_edge(tip,reservation["bridge"])),
                 "Broken Web build history")
         candidates=[p for p in output.iterdir() if re.fullmatch(
             "pdfhub-stage-web-"+source[:12]+"-[A-Za-z0-9]{6,32}",p.name)]
@@ -494,15 +645,24 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None):
 
 
 def main(argv: list[str]) -> None:
+    if len(argv) == 10 and argv[0] in ("api-update-receipt", "api-update-verify"):
+        directory, key = Path(argv[1]), Path(argv[2])
+        source, tree, run, artifact, wrapper, api, web = argv[3:]
+        fn = write_api_update if argv[0] == "api-update-receipt" else verify_api_update
+        result = fn(directory, key, source=source, tree=tree, run_id=int(run),
+                    artifact_id=int(artifact), wrapper_digest=wrapper,
+                    baseline_api_image=api, baseline_web_receipt=web)
+        print(json.dumps(result, sort_keys=True) if isinstance(result, dict) else result)
+        return
     if len(argv)==4 and argv[0]=="web-published-tip":
-        print(published_predecessor(Path(argv[1]),Path(argv[2]),None,first_bridge=argv[3])["source"])
+        print(published_predecessor(Path(argv[1]),Path(argv[2]),None,first_bridge=argv[3],**_reviewed_web_bridge_kwargs())["source"])
         return
     if len(argv)==4 and argv[0]=="web-published-predecessor":
-        print(published_predecessor(Path(argv[1]),Path(argv[2]),argv[3])["source"])
+        print(published_predecessor(Path(argv[1]),Path(argv[2]),argv[3],**_reviewed_web_bridge_kwargs())["source"])
         return
     if len(argv)==6 and argv[0] in ("web-next-receipt","web-next-verify"):
         directory,key=Path(argv[1]),Path(argv[2])
-        prior=published_predecessor(directory.parent,key,argv[5])
+        prior=published_predecessor(directory.parent,key,argv[5],**_reviewed_web_bridge_kwargs())
         fn=write_web_update if argv[0]=="web-next-receipt" else verify_web_update
         result=fn(directory,key,argv[3],int(argv[4]),next_pilot=True,predecessor=prior)
         print(json.dumps(result,sort_keys=True) if isinstance(result,dict) else result)

@@ -369,7 +369,10 @@ class StageRuntimeTests(unittest.TestCase):
         reserve=next(i for i,line in enumerate(lines) if "--reserve-next-build" in line)
         build=next(i for i,line in enumerate(lines) if 'buildx build --builder' in line)
         sign=next(i for i,line in enumerate(lines) if 'openssl dgst -sha256 -sign' in line)
-        exact=next(i for i,line in enumerate(lines) if 'if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]' in line)
+        exact=next(i for i,line in enumerate(lines) if line.strip() ==
+                   'if [[ -v PDFHUB_STAGE_RELEASE_SCOPE || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then')
+        self.assertIn('Protected Web publication only', lines[exact+1])
+        self.assertIn('Private engine required for Web product publication', lines[exact+3])
         fallback=next(i for i,line in enumerate(lines) if 'elif [[ "$mode" == next && -n "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]' in line)
         self.assertLess(checks[0],exact)
         self.assertLess(exact,checks[1])

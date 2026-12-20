@@ -58,9 +58,16 @@ def rows(obj, key):
     return v
 
 
-def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source="", baseline=BASELINE):
+def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source="", baseline=BASELINE, api_bridge=None, product_bridge=None, release_scope=None):
     start, end = guard.utc(issued), guard.utc(expires)
-    need(exact(SHA, baseline) and (baseline==BASELINE or (baseline==base and not exact_source)))
+    need(release_scope in (None, guard.PRODUCT_SCOPE))
+    api_transition=(api_bridge is not None and baseline==guard.API_THAI_BASE
+                    and base==(product_bridge if release_scope else api_bridge) and not exact_source)
+    if release_scope:
+        need(product_bridge is not None and not exact_source
+             and (baseline==base or api_transition)
+             and not os.environ.get("PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE"))
+    need(exact(SHA, baseline) and (baseline==BASELINE or (baseline==base and not exact_source) or api_transition))
     need(exact(SHA, base) and base != BASELINE and start <= clock() < end <= start + timedelta(days=30))
     need(exact_source == "" or exact(SHA, exact_source))
     need(owner(api("user")))
@@ -96,9 +103,14 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
             guard.exact_projection(source, base, exact_source, git, transition_tree=transition)
         else:
             guard.exact_projection(source, base, exact_source, git)
+    elif release_scope == guard.PRODUCT_SCOPE:
+        guard.verify_web_product_delta(base, source, git)
+        guard.verify_reviewed_child(source, source, start, clock(), git, lambda path: api(prefix + path))
     else:
         # Do not let a chosen publisher bridge hide an unrelated runtime change.
-        need(base==baseline)
+        need(base==baseline or api_transition)
+        if api_transition:
+            guard.verify_thai_api_bridge(baseline,base,git)
         path = guard.PATH
         need(git("diff", "--no-renames", "--name-status", "-z", base, source) == b"M\0" + path + b"\0")
         for sha in (base, source):
@@ -162,13 +174,15 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
     return result
 
 
-def reserve_build(output, bridge, source, run, artifact, wrapper, *, baseline=BASELINE):
+def reserve_build(output, bridge, source, run, artifact, wrapper, *, baseline=BASELINE,
+                  api_bridge=None, product_bridge=None, release_scope=None):
     """Record the single next-pilot attempt before any private OCI build.
 
     This is replay evidence, NOT approval. A partial attempt is retained;
     neither a later source nor renewed environment variables allow a retry.
     """
-    need(exact(SHA,baseline) and (baseline==BASELINE or baseline==bridge))
+    need(exact(SHA,baseline) and (baseline==BASELINE or baseline==bridge or
+         (api_bridge is not None and baseline==guard.API_THAI_BASE and bridge==(product_bridge if release_scope else api_bridge))))
     need(exact(SHA, bridge) and exact(SHA, source) and source not in (BASELINE,bridge)
          and positive(run) and positive(artifact) and exact(DIGEST,wrapper))
     root=Path(output)
@@ -212,11 +226,26 @@ def check_window(raw, env, now):
                 "PILOT_BRIDGE","APPROVAL","NEXT_APPROVAL","OUTPUT_ROOT","SIGN_KEY","VERIFY_KEY"):
         name = "PDFHUB_STAGE_" + key
         need([line for line in lines if line.startswith(name+"=")] == [name+"="+env[name]])
+    scope = "PDFHUB_STAGE_RELEASE_SCOPE"
+    product = ("PDFHUB_STAGE_PRODUCT_BRIDGE", "PDFHUB_STAGE_PRODUCT_BRIDGE_TREE")
+    configured = {name: [line for line in lines if line.startswith(name + "=")] for name in (scope, *product)}
+    if any(name in env or configured[name] for name in configured):
+        need(configured[scope] == [scope + "=" + guard.PRODUCT_SCOPE]
+             and env.get(scope) == guard.PRODUCT_SCOPE
+             and "PDFHUB_STAGE_API_BRIDGE" in env)
+        for name in product:
+            need(exact(SHA, env.get(name)) and env[name] != "0"*40
+                 and configured[name] == [name + "=" + env[name]])
     special = "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE"
     entries = [line for line in lines if line.startswith(special + "=")]
     if special in env or entries:
         need(exact(SHA, env.get(special)) and env[special] != "0"*40
              and entries == [special + "=" + env[special]])
+    api_name="PDFHUB_STAGE_API_BRIDGE"
+    api_entries=[line for line in lines if line.startswith(api_name+"=")]
+    if api_name in env or api_entries:
+        need(exact(SHA,env.get(api_name)) and env[api_name]!="0"*40
+             and api_entries==[api_name+"="+env[api_name]])
     need(exact(DIGEST,env["PDFHUB_STAGE_STANDING_DIGEST"])
          and exact(SHA,env["PDFHUB_STAGE_TRANSITION_TREE"])
          and exact(SHA,env["PDFHUB_STAGE_PILOT_BRIDGE"]))
@@ -226,14 +255,20 @@ def check_window(raw, env, now):
 
 def main():
     standing = "PDFHUB_STAGE_STANDING_DIGEST" in os.environ
-    need(standing or "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ)
+    api_bridge=os.environ.get("PDFHUB_STAGE_API_BRIDGE")
+    release_scope=os.environ.get("PDFHUB_STAGE_RELEASE_SCOPE")
+    product_bridge=os.environ.get("PDFHUB_STAGE_PRODUCT_BRIDGE")
+    need(release_scope is None or (standing and release_scope == guard.PRODUCT_SCOPE and api_bridge
+         and "PDFHUB_STAGE_EXACT_SOURCE" not in os.environ
+         and "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ))
+    need(standing or ("PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ and api_bridge is None))
     if standing:
         standing_window(os.environ, datetime.now(timezone.utc))
     if sys.argv[1:] == ["--check-standing"]:
         need(standing)
         return
     def predecessor(bridge):
-        if standing and bridge == os.environ["PDFHUB_STAGE_PILOT_BRIDGE"]:
+        if standing and release_scope is None and bridge == os.environ["PDFHUB_STAGE_PILOT_BRIDGE"]:
             return BASELINE
         if os.environ.get("PDFHUB_STAGE_EXACT_SOURCE"):
             need(not standing)
@@ -242,11 +277,15 @@ def main():
         result=subprocess.run([sys.executable,"-I","-B",str(ROOT/"scripts/pdfhub-stage-oci.py"),
             "web-published-predecessor",os.environ["PDFHUB_STAGE_OUTPUT_ROOT"],
             os.environ["PDFHUB_STAGE_VERIFY_KEY"],bridge],check=True,stdout=subprocess.PIPE,timeout=300)
+        if api_bridge and bridge==(product_bridge if release_scope else api_bridge):
+            need(result.stdout.strip()==guard.API_THAI_BASE.encode())
+            return guard.API_THAI_BASE
         need(result.stdout.strip()==bridge.encode() and bridge!=BASELINE)
         return bridge
     if len(sys.argv)==8 and sys.argv[1]=="--reserve-next-build":
         output,bridge,source,run,artifact,wrapper=sys.argv[2:]
-        reserve_build(output,bridge,source,int(run),int(artifact),wrapper,baseline=predecessor(bridge))
+        reserve_build(output,bridge,source,int(run),int(artifact),wrapper,baseline=predecessor(bridge),api_bridge=api_bridge,
+                      product_bridge=product_bridge,release_scope=release_scope)
         print("PDFHUB_WEB_BUILD_ATTEMPT=RESERVED")
         return
     need(len(sys.argv) == 4)
@@ -289,7 +328,8 @@ def main():
             selected = api("repos/"+REPO+"/git/ref/heads/main")["object"]["sha"]
             need(exact(SHA,selected))
     result = discover(api,git,*sys.argv[1:],lambda: datetime.now(timezone.utc),
-                      ensure_source=ensure_source,baseline=prior, exact_source=selected)
+                      ensure_source=ensure_source,baseline=prior, exact_source=selected,api_bridge=api_bridge,
+                      product_bridge=product_bridge,release_scope=release_scope)
     if standing:
         standing_window(os.environ, datetime.now(timezone.utc))
     print(json.dumps(result, sort_keys=True))

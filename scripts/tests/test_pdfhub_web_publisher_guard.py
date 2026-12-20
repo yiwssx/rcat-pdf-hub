@@ -257,7 +257,7 @@ class ReviewedMainTests(unittest.TestCase):
                "/commits/"+source+"/pulls?per_page=100":[pr], "/pulls/71":pr,
                "/git/commits/"+head:dict(sha=head,tree=dict(sha=tree)),
                "/git/ref/heads/main":dict(object=dict(sha=source))}
-        def check(chain=history, change=rows):
+        def check(chain=history, change=rows, product=False):
             def git(*args):
                 if args[0]=="rev-list":
                     return chain
@@ -266,8 +266,26 @@ class ReviewedMainTests(unittest.TestCase):
                 if args[0]=="cat-file":
                     return b"  --radius-lg: 20px;\n" if args[-1]=="6"*40 else b"  --radius-lg: 21px;\n"
                 return change
-            return guard.reviewed_main(anchor,prior,source,start,now,git,api.__getitem__)
+            return guard.reviewed_main(anchor,prior,source,start,now,git,api.__getitem__,product=product)
         self.assertEqual(check(),2)
+        changed = rows.replace(guard.PATH, b"apps/web/app/(workspace)/[id]/page.tsx")
+        added = b":000000 100644 " + b"0"*40 + b" " + b"c"*40 + b" A\0apps/web/components/banner.tsx\0"
+        deleted = b":100644 000000 " + b"b"*40 + b" " + b"0"*40 + b" D\0apps/web/lib/unused.ts\0"
+        self.assertEqual(check(change=changed+added+deleted, product=True),2)
+        with self.assertRaises(ValueError):
+            check(change=changed)
+        for name in (b"apps/api/app/storage.py", b"apps/web/package.json",
+                     b"apps/web/app/api/session/handler.ts", b"apps/web/app/route.ts",
+                     b"apps/web/lib/proxy.ts", b"apps/web/app/.secret.ts",
+                     b".github/workflows/ci.yml", b"apps/web/app/Dockerfile"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                check(change=changed+rows.replace(guard.PATH,name), product=True)
+        for bad in (changed+changed, added.replace(b"100644",b"120000"),
+                    changed.replace(b":100644 100644",b":100644 100755"),
+                    changed[:-1], deleted.replace(b"0"*40,b"a"*40)):
+            with self.subTest(delta=bad), self.assertRaises(ValueError):
+                check(change=bad,product=True)
+
         for bad in (dict(chain=history.splitlines()[1]),dict(change=rows+rows),
                     dict(chain=history.replace(anchor.encode(),head.encode()))):
             with self.assertRaises(ValueError):

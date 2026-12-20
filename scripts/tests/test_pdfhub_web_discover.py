@@ -57,6 +57,43 @@ class DiscoveryTests(unittest.TestCase):
         raise AssertionError(args)
     def check(self):
         return m.discover(self.api,self.git,BASE,START,END,lambda:NOW,baseline=BASE)
+    def test_reviewed_product_discovers_only_attested_owner_merged_child(self):
+        head, tree = "8"*40, "9"*40
+        repo = dict(self.repo, private=False)
+        pr = dict(number=71, state="closed", merged=True, draft=False, merge_commit_sha=SOURCE,
+                  merged_by=self.owner, merged_at="2026-12-08T09:00:00Z",
+                  head=dict(sha=head, repo=repo), base=dict(ref="main", repo=repo))
+        path = b"apps/web/app/(workspace)/page.tsx"
+        def api(endpoint):
+            if endpoint.endswith("/commits/"+SOURCE+"/pulls?per_page=100"):
+                return [pr]
+            if endpoint.endswith("/pulls/71"):
+                return pr
+            if endpoint.endswith("/git/commits/"+head):
+                return dict(sha=head, tree=dict(sha=tree))
+            return self.api(endpoint)
+        def git(*args):
+            if args[0] == "rev-parse": return tree.encode()
+            if args[0] == "diff-tree":
+                return b":100644 100644 " + b"6"*40 + b" " + b"7"*40 + b" M\0" + path + b"\0"
+            return self.git(*args)
+        def invoke():
+            return m.discover(api,git,BASE,START,END,lambda:NOW,baseline=BASE,
+                              release_scope=m.guard.PRODUCT_SCOPE,product_bridge=BASE)
+        self.assertEqual(invoke()["wrapper_digest"], self.artifact["digest"])
+        self.assertFalse(invoke()["execution_authorized"])
+        self.jobs[2][0]["steps"][0]["conclusion"] = "skipped"
+        with self.assertRaises(ValueError):
+            invoke()
+        self.jobs[2][0]["steps"][0]["conclusion"] = "success"
+        pr["merged_by"] = {"id": 1}
+        with self.assertRaises(ValueError):
+            invoke()
+        pr["merged_by"] = self.owner
+        path = b"apps/web/app/api/storage/route.ts"
+        with self.assertRaises(ValueError):
+            invoke()
+
     def test_unclassified_bridge_refused(self):
         with self.assertRaises(ValueError):
             m.discover(self.api,self.git,BASE,START,END,lambda:NOW)
@@ -237,3 +274,68 @@ class StandingBuilderTests(unittest.TestCase):
                 m.check_window(data,env,NOW)
         with self.assertRaises(ValueError):
             m.check_window(raw,env,m.guard.utc(END))
+
+class ProductToolingBridgeTests(unittest.TestCase):
+    def test_bridge_binds_exact_api_parent_and_tooling_tree(self):
+        spec=importlib.util.spec_from_file_location("oci",Path(__file__).resolve().parents[1]/"pdfhub-stage-oci.py")
+        oci=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(oci)
+        api,tooling,tree="1"*40,"2"*40,"3"*40
+        path=b"scripts/pdfhub-web-discover.py"
+        parent=api
+        def git(*args):
+            if args[0]=="rev-list":
+                return f"{tooling} {parent}\n".encode()
+            if args[0]=="rev-parse":
+                return tree.encode()
+            return b":100644 100644 "+b"4"*40+b" "+b"5"*40+b" M\0"+path+b"\0"
+        oci.verify_web_product_tooling(api,tooling,tree,git)
+        parent="6"*40
+        with self.assertRaisesRegex(ValueError,"ancestry"):
+            oci.verify_web_product_tooling(api,tooling,tree,git)
+        parent=api
+        with self.assertRaisesRegex(ValueError,"full tree"):
+            oci.verify_web_product_tooling(api,tooling,"7"*40,git)
+        path=b"apps/web/app/page.tsx"
+        with self.assertRaisesRegex(ValueError,"tooling change"):
+            oci.verify_web_product_tooling(api,tooling,tree,git)
+
+    def test_tooling_bridge_requires_original_signed_api_custody_and_keeps_legacy_tip(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        spec=importlib.util.spec_from_file_location("oci", Path(__file__).resolve().parents[1]/"pdfhub-stage-oci.py")
+        oci=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(oci)
+        api, tooling = "b"*40, "c"*40
+        wrapper="sha256:"+"7"*64
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            key=root/"key.pem"
+            key.write_text("test-only signer")
+            tip=dict(source=oci.API_WEB_SOURCE, manifest="sha256:"+"8"*64,
+                     receipt_sha256=oci.API_PREVIOUS_WEB_RECEIPT, run_id=1)
+            with patch.object(oci,"web_anchor",return_value=tip), \
+                 patch.object(oci,"sha256_path",return_value=oci.WEB_SIGNER_KEY_SHA), \
+                 patch.object(oci,"verify_api_update") as verify:
+                self.assertEqual(oci.published_predecessor(root,key,tip["source"]),tip)
+                with self.assertRaisesRegex(ValueError,"Missing or ambiguous"):
+                    oci.published_predecessor(root,key,tooling,api_bridge=api,product_bridge=tooling)
+                verify.assert_not_called()
+                candidate=root/("pdfhub-stage-api-"+api[:12]+"-source1")
+                candidate.mkdir(mode=0o700)
+                evidence={"signed_source_inputs_run_id":3, "source_artifact_id":4,
+                          "source_wrapper_digest":wrapper}
+                for name in ("api-replacement.json","api-replacement.sig","api.oci.tar"):
+                    p=candidate/name
+                    p.write_text(json.dumps(evidence) if name.endswith(".json") else "fixture")
+                    p.chmod(0o600)
+                self.assertEqual(
+                    oci.published_predecessor(root,key,tooling,api_bridge=api,product_bridge=tooling),tip)
+                verify.assert_called_once_with(candidate,key,source=api,tree=oci.API_REVIEWED_TREE,
+                    run_id=3,artifact_id=4,wrapper_digest=wrapper,
+                    baseline_api_image=oci.API_PREVIOUS_IMAGE,
+                    baseline_web_receipt=oci.API_PREVIOUS_WEB_RECEIPT)
+                verify.side_effect=ValueError("Bad API signature")
+                with self.assertRaisesRegex(ValueError,"Bad API signature"):
+                    oci.published_predecessor(root,key,tooling,api_bridge=api,product_bridge=tooling)
