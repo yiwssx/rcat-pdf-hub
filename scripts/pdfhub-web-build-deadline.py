@@ -10,6 +10,8 @@ import sys
 import time as clock
 
 FILE = Path("/etc/cron.d/.rcat-pdfhub-web-build-window.json")
+TIMEOUT = Path("/usr/bin/timeout")
+TIMEOUT_TARGETS = {TIMEOUT, Path("/usr/lib/cargo/bin/coreutils/timeout")}
 
 
 def need(ok):
@@ -67,8 +69,23 @@ def remaining(raw, env, pins, now):
     return seconds, digest
 
 
-def verify_parent(executable, argv, script, elapsed, seconds, seal, env):
-    need(executable == "/usr/bin/timeout")
+def trusted_timeout_path():
+    target = TIMEOUT.resolve(strict=True)
+    need(target in TIMEOUT_TARGETS)
+    alias = TIMEOUT.lstat()
+    need(alias.st_uid == 0 and (target == TIMEOUT or stat.S_ISLNK(alias.st_mode)))
+    for parent in set(TIMEOUT.parents) | set(target.parents):
+        info = parent.lstat()
+        need(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022)
+    info = target.lstat()
+    need(stat.S_ISREG(info.st_mode) and info.st_uid == 0
+         and not info.st_mode & 0o022 and bool(info.st_mode & 0o111))
+    need(TIMEOUT.resolve(strict=True) == target)
+    return str(target)
+
+
+def verify_parent(executable, argv, script, elapsed, seconds, seal, env, *, target, grouped):
+    need(executable == target and grouped)
     need(len(argv) == 7 and argv[:3] == ["/usr/bin/timeout", "--signal=TERM", "--kill-after=10s"]
          and argv[4:] == ["/bin/bash", script, "--discover-next-private-engine"])
     need(re.fullmatch(r"[1-9][0-9]{0,3}s", argv[3]) is not None and env.get("PDFHUB_BUILD_WINDOW_SEAL") == seal)
@@ -76,7 +93,7 @@ def verify_parent(executable, argv, script, elapsed, seconds, seal, env):
 
 
 def verify_timeout_parent(pid, script, env):
-    need(re.fullmatch(r"[1-9][0-9]*", pid) is not None)
+    need(re.fullmatch(r"[1-9][0-9]{0,9}", pid) is not None)
     need(script == str(Path(__file__).resolve().with_name("pdfhub-stage-web-candidate.sh")))
     proc = Path("/proc") / pid
     with (proc/"cmdline").open("rb") as f:
@@ -86,7 +103,9 @@ def verify_timeout_parent(pid, script, env):
     ticks = int((proc/"stat").read_text().rsplit(")", 1)[1].split()[19])
     elapsed = clock.clock_gettime(clock.CLOCK_BOOTTIME) - ticks/os.sysconf("SC_CLK_TCK")
     seconds, seal = remaining(protected(), env, [], datetime.now(timezone.utc))
-    verify_parent(os.readlink(proc/"exe"), argv, script, elapsed, seconds, seal, env)
+    grouped = os.getpgid(int(pid)) == int(pid) == os.getpgrp()
+    verify_parent(os.readlink(proc/"exe"), argv, script, elapsed, seconds, seal, env,
+                  target=trusted_timeout_path(), grouped=grouped)
 
 
 if __name__ == "__main__":
@@ -94,7 +113,7 @@ if __name__ == "__main__":
         try:
             need(len(sys.argv) == 4)
             verify_timeout_parent(*sys.argv[2:], os.environ)
-        except (IndexError, KeyError, ValueError, TypeError, OSError):
+        except (IndexError, KeyError, RuntimeError, ValueError, TypeError, OSError):
             raise SystemExit("PDFHUB_PRIVATE_BUILD_SUPERVISOR=REFUSED") from None
         sys.exit(0)
     try:
