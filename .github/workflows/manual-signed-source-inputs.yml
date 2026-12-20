@@ -6,9 +6,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/web/app/globals.css'
-      - 'apps/web/app/app-v3.css'
-      - 'apps/web/app/components/v3-ui.tsx'
+      - 'apps/web/app/**'
+      - 'apps/web/components/**'
+      - 'apps/web/lib/**'
       # Reviewed recovery #432 triggers on this file, but still needs owner, base and PR-tree enrollment.
       - 'scripts/pdfhub-web-exact-projection.py'
 
@@ -25,7 +25,7 @@ jobs:
       github.triggering_actor == 'yiwssx' && github.run_attempt == '1' &&
       github.event.forced == false && github.event.deleted == false &&
       vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
-      (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:')) &&
+      (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-product:')) &&
       (vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE == '' ||
       github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE)))
     runs-on: ubuntu-24.04

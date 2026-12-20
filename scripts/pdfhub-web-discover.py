@@ -58,9 +58,12 @@ def rows(obj, key):
     return v
 
 
-def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source="", baseline=BASELINE):
+def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exact_source="", baseline=BASELINE, release_scope=None):
     start, end = guard.utc(issued), guard.utc(expires)
+    need(release_scope in (None, guard.PRODUCT_SCOPE))
     need(exact(SHA, baseline) and (baseline==BASELINE or (baseline==base and not exact_source)))
+    if release_scope is not None:
+        need(baseline == base and not exact_source and not os.environ.get("PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE"))
     need(exact(SHA, base) and base != BASELINE and start <= clock() < end <= start + timedelta(days=30))
     need(exact_source == "" or exact(SHA, exact_source))
     need(owner(api("user")))
@@ -96,6 +99,9 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
             guard.exact_projection(source, base, exact_source, git, transition_tree=transition)
         else:
             guard.exact_projection(source, base, exact_source, git)
+    elif release_scope == guard.PRODUCT_SCOPE:
+        guard.verify_web_product_delta(base, source, git)
+        guard.verify_reviewed_child(source, source, start, clock(), git, lambda path: api(prefix + path))
     else:
         # Do not let a chosen publisher bridge hide an unrelated runtime change.
         need(base==baseline)
@@ -212,6 +218,11 @@ def check_window(raw, env, now):
                 "PILOT_BRIDGE","APPROVAL","NEXT_APPROVAL","OUTPUT_ROOT","SIGN_KEY","VERIFY_KEY"):
         name = "PDFHUB_STAGE_" + key
         need([line for line in lines if line.startswith(name+"=")] == [name+"="+env[name]])
+    scope = "PDFHUB_STAGE_RELEASE_SCOPE"
+    configured_scope = [line for line in lines if line.startswith(scope + "=")]
+    if scope in env or configured_scope:
+        need(configured_scope == [scope + "=" + guard.PRODUCT_SCOPE]
+             and env.get(scope) == guard.PRODUCT_SCOPE)
     special = "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE"
     entries = [line for line in lines if line.startswith(special + "=")]
     if special in env or entries:
@@ -226,6 +237,10 @@ def check_window(raw, env, now):
 
 def main():
     standing = "PDFHUB_STAGE_STANDING_DIGEST" in os.environ
+    release_scope = os.environ.get("PDFHUB_STAGE_RELEASE_SCOPE")
+    need(release_scope is None or (standing and release_scope == guard.PRODUCT_SCOPE
+         and "PDFHUB_STAGE_EXACT_SOURCE" not in os.environ
+         and "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ))
     need(standing or "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in os.environ)
     if standing:
         standing_window(os.environ, datetime.now(timezone.utc))
@@ -233,7 +248,7 @@ def main():
         need(standing)
         return
     def predecessor(bridge):
-        if standing and bridge == os.environ["PDFHUB_STAGE_PILOT_BRIDGE"]:
+        if standing and release_scope is None and bridge == os.environ["PDFHUB_STAGE_PILOT_BRIDGE"]:
             return BASELINE
         if os.environ.get("PDFHUB_STAGE_EXACT_SOURCE"):
             need(not standing)
@@ -289,7 +304,7 @@ def main():
             selected = api("repos/"+REPO+"/git/ref/heads/main")["object"]["sha"]
             need(exact(SHA,selected))
     result = discover(api,git,*sys.argv[1:],lambda: datetime.now(timezone.utc),
-                      ensure_source=ensure_source,baseline=prior, exact_source=selected)
+                      ensure_source=ensure_source,baseline=prior, exact_source=selected, release_scope=release_scope)
     if standing:
         standing_window(os.environ, datetime.now(timezone.utc))
     print(json.dumps(result, sort_keys=True))

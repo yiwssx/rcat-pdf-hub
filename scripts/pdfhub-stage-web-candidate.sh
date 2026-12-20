@@ -231,7 +231,10 @@ if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branc
     raise SystemExit("Exact authorized signed source run/artifact mismatch")
 PIN_CHECK
     git merge-base --is-ancestor "$baseline_source" "$SOURCE" || die "Not a descendant of accepted Web source"
-    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+    if [[ -v PDFHUB_STAGE_RELEASE_SCOPE ]]; then
+        [[ "$mode" == next && "$standing" == 1 ]] || die "Protected Web product scope only"
+        check_next_publication
+    elif [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         [[ "$mode" == next && "$standing" == 1 ]] || die "Protected dependency publication only"
         # The exact projection is already part of discovery; re-run the same
         # trusted entrypoint at this verification boundary, before building.

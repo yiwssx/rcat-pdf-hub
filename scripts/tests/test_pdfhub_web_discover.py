@@ -57,6 +57,43 @@ class DiscoveryTests(unittest.TestCase):
         raise AssertionError(args)
     def check(self):
         return m.discover(self.api,self.git,BASE,START,END,lambda:NOW,baseline=BASE)
+    def test_reviewed_product_discovers_only_attested_owner_merged_child(self):
+        head, tree = "8"*40, "9"*40
+        repo = dict(self.repo, private=False)
+        pr = dict(number=71, state="closed", merged=True, draft=False, merge_commit_sha=SOURCE,
+                  merged_by=self.owner, merged_at="2026-12-08T09:00:00Z",
+                  head=dict(sha=head, repo=repo), base=dict(ref="main", repo=repo))
+        path = b"apps/web/app/(workspace)/page.tsx"
+        def api(endpoint):
+            if endpoint.endswith("/commits/"+SOURCE+"/pulls?per_page=100"):
+                return [pr]
+            if endpoint.endswith("/pulls/71"):
+                return pr
+            if endpoint.endswith("/git/commits/"+head):
+                return dict(sha=head, tree=dict(sha=tree))
+            return self.api(endpoint)
+        def git(*args):
+            if args[0] == "rev-parse": return tree.encode()
+            if args[0] == "diff-tree":
+                return b":100644 100644 " + b"6"*40 + b" " + b"7"*40 + b" M\0" + path + b"\0"
+            return self.git(*args)
+        def invoke():
+            return m.discover(api,git,BASE,START,END,lambda:NOW,baseline=BASE,
+                              release_scope=m.guard.PRODUCT_SCOPE)
+        self.assertEqual(invoke()["wrapper_digest"], self.artifact["digest"])
+        self.assertFalse(invoke()["execution_authorized"])
+        self.jobs[2][0]["steps"][0]["conclusion"] = "skipped"
+        with self.assertRaises(ValueError):
+            invoke()
+        self.jobs[2][0]["steps"][0]["conclusion"] = "success"
+        pr["merged_by"] = {"id": 1}
+        with self.assertRaises(ValueError):
+            invoke()
+        pr["merged_by"] = self.owner
+        path = b"apps/web/app/api/storage/route.ts"
+        with self.assertRaises(ValueError):
+            invoke()
+
     def test_unclassified_bridge_refused(self):
         with self.assertRaises(ValueError):
             m.discover(self.api,self.git,BASE,START,END,lambda:NOW)

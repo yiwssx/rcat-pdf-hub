@@ -204,7 +204,49 @@ def _reviewed_anchor(anchor, git, *, api=None, current=None, now=None):
     need(history and previous == anchor)
 
 
-def reviewed_main(anchor, base, source, start, now, git, api):
+
+PRODUCT_SCOPE = "reviewed-product-v1"
+PRODUCT_ENROLLMENT_PREFIX = "reviewed-product:"
+_PATH_PART = rb"(?!\.)[A-Za-z0-9_.@\[\]()-]+"
+_PRODUCT_PATH = re.compile(rb"apps/web/(?:app|components|lib)/(?:"
+                           + _PATH_PART + rb"/)*" + _PATH_PART
+                           + rb"\.(?:ts|tsx|js|jsx|css)")
+_EXCLUDED_PRODUCT_NAME = re.compile(rb"(?:middleware|proxy|route)\..+")
+_ZERO = b"0" * 40
+
+
+def verify_web_product_delta(previous, child, git):
+    """Admit only non-executable, ordinary Web product paths; never tooling or API."""
+    raw = git("diff-tree", "--no-commit-id", "--raw", "-r", "-z",
+              "--no-renames", "--no-abbrev", previous, child, "--")
+    rows = raw.split(b"\0")
+    need(rows[-1:] == [b""] and 3 <= len(rows) <= 401 and len(rows) % 2 == 1)
+    seen = set()
+    for meta, path in zip(rows[0:-1:2], rows[1::2]):
+        need(path not in seen and _PRODUCT_PATH.fullmatch(path)
+             and not path.startswith(b"apps/web/app/api/")
+             and not _EXCLUDED_PRODUCT_NAME.fullmatch(path.rsplit(b"/", 1)[-1]))
+        seen.add(path)
+        m = re.fullmatch(rb":(100644|000000) (100644|000000) ([0-9a-f]{40}) ([0-9a-f]{40}) ([ADM])", meta)
+        need(m is not None)
+        old_mode, new_mode, old, new, op = m.groups()
+        need(old != new and
+             ((op == b"M" and old_mode == new_mode == b"100644" and _ZERO not in (old, new)) or
+              (op == b"A" and old_mode == b"000000" and new_mode == b"100644" and old == _ZERO) or
+              (op == b"D" and old_mode == b"100644" and new_mode == b"000000" and new == _ZERO)))
+
+
+def verify_reviewed_child(child, current, start, now, git, api):
+    matches = api("/commits/" + child + "/pulls?per_page=100")
+    need(type(matches) is list and len(matches) == 1)
+    number = matches[0]["number"]
+    need(type(number) is int and number > 0)
+    pins = dict(PILOT_PR_HEAD=matches[0]["head"]["sha"],
+                PILOT_PR_TREE=git("rev-parse", child+"^{tree}").strip().decode("ascii"))
+    reviewed_merge(pins, child, start, now, git, api, number=number, current=current)
+
+
+def reviewed_main(anchor, base, source, start, now, git, api, *, product=False):
     """Explicit opt-in only. Check every edge since the approved main anchor."""
     need(all(OID.fullmatch(v) and v != "0"*40 for v in (anchor, base, source)))
     history = git("rev-list", "--reverse", "--parents", anchor+".."+source).splitlines()
@@ -214,14 +256,8 @@ def reviewed_main(anchor, base, source, start, now, git, api):
         need(len(edge) == 2 and edge[1] == previous.encode())
         child = edge[0].decode("ascii")
         need(OID.fullmatch(child) and child != previous)
-        _radius_edge(previous, child, git)
-        matches = api("/commits/"+child+"/pulls?per_page=100")
-        need(type(matches) is list and len(matches) == 1)
-        number = matches[0]["number"]
-        need(type(number) is int and number > 0)
-        pins = dict(PILOT_PR_HEAD=matches[0]["head"]["sha"],
-                    PILOT_PR_TREE=git("rev-parse", child+"^{tree}").strip().decode("ascii"))
-        reviewed_merge(pins, child, start, now, git, api, number=number, current=source)
+        (verify_web_product_delta if product else _radius_edge)(previous, child, git)
+        verify_reviewed_child(child, source, start, now, git, api)
         previous = child
     need(history and history[-1].split() == [source.encode(), base.encode()])
     return len(history)
@@ -293,7 +329,8 @@ def required_push_ci(source, api, *, require_web_smoke=False):
 
 def validate(env, event, git, now, api=None):
     base, source = env.get("PILOT_BASE", ""), env.get("GITHUB_SHA", "")
-    recurring = base.startswith("reviewed-main:")
+    product = base.startswith(PRODUCT_ENROLLMENT_PREFIX)
+    recurring = product or base.startswith("reviewed-main:")
     if recurring:
         anchor, base = base.split(":", 1)[1], event["before"]
     start, end = utc(env.get("PILOT_ISSUED_AT")), utc(env.get("PILOT_EXPIRES_AT"))
@@ -311,9 +348,12 @@ def validate(env, event, git, now, api=None):
          [source.encode("ascii"), base.encode("ascii")])
     if recurring:
         need(not any(env.get(k) for k in ('PILOT_EXACT_SOURCE', 'PILOT_PR_HEAD', 'PILOT_PR_TREE')))
-        _reviewed_anchor(anchor, git, api=api, current=source, now=now)
-        reviewed_main(anchor, base, source, start, now, git, api)
-        return "legacy-radius"
+        if not product:
+            _reviewed_anchor(anchor, git, api=api, current=source, now=now)
+        # Product mode has a separately enrolled full source anchor. It
+        # never derives or advances that anchor from incoming event fields.
+        reviewed_main(anchor, base, source, start, now, git, api, product=product)
+        return PRODUCT_SCOPE if product else "legacy-radius"
     projection = None
     if base == "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5" and env.get("PILOT_PR_TREE"):
         projection = _projection()
@@ -359,10 +399,10 @@ def main():
         return result.stdout
     api_get = api_reader()
     mode = validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
-    if mode in ("merged-pr", "legacy-radius"):
+    if mode in ("merged-pr", "legacy-radius", PRODUCT_SCOPE):
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(mode == "legacy-radius" or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE, "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5"))):
+                                   require_web_smoke=(mode in ("legacy-radius", PRODUCT_SCOPE) or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE, "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5"))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
