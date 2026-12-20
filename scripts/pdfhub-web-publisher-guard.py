@@ -138,6 +138,28 @@ def _radius_edge(previous, child, git):
     validate_delta(*(git("cat-file", "blob", oid.decode()) for oid in pair.groups()))
 
 
+# #442 is an independently approved API-only source transition, not a Web
+# build. The previous Web image/source stays the accepted runtime anchor.
+API_THAI_BASE = "30977cd42df1b235896fe23f644e2fbb59553ea5"
+API_THAI_TREE = "5f873b4eeb3ea51cf144971fadb3777e14233f3d"
+API_THAI_WEB = "779851db5a200a5effd25fa6c3b88dd50c9742e2"
+API_THAI_FILES = {b"apps/api/app/storage.py", b"apps/api/tests/test_upload_filenames.py",
+                  b"scripts/pdfhub-web-publisher-guard.py",
+                  b"scripts/tests/test_pdfhub_api_web_bridge.py"}
+
+
+def verify_thai_api_bridge(previous, child, git):
+    # Allow exactly this already reviewed API tree and unchanged Web context,
+    # never an arbitrary non-Web release or a substituted project.
+    need(previous==API_THAI_BASE and OID.fullmatch(child)
+         and git("rev-list","--parents","-n","1",child).split()==[child.encode(),previous.encode()]
+         and git("rev-parse","--verify",child+":apps/api").strip()==API_THAI_TREE.encode()
+         and all(git("rev-parse","--verify",sha+":apps/web").strip()==API_THAI_WEB.encode()
+                 for sha in (previous,child)))
+    rows=git("diff","--no-renames","--name-only","-z",previous,child).split(b"\0")
+    need(rows[-1:]==[b""] and len(rows)==len(API_THAI_FILES)+1 and set(rows[:-1])==API_THAI_FILES)
+
+
 def _reviewed_anchor(anchor, git, *, api=None, current=None, now=None):
     # A renewed window may start at a settled radius successor. It cannot
     # hide another dependency update or a merge between #437 and that tip.
@@ -167,6 +189,15 @@ def _reviewed_anchor(anchor, git, *, api=None, current=None, now=None):
                            now, git, lambda path: review if path == "/pulls/440" else api(path),
                            number=440, current=current)
             projection.check_dependency_publication(child, previous, pins["PILOT_PR_TREE"], git)
+        elif previous == API_THAI_BASE and git("rev-parse","--verify",child+":apps/api").strip()==API_THAI_TREE.encode():
+            need(api is not None and OID.fullmatch(current or "") and now is not None)
+            review=api("/pulls/442")
+            pins=dict(PILOT_PR_HEAD=(review.get("head") or {}).get("sha",""),
+                      PILOT_PR_TREE=git("rev-parse",child+"^{tree}").strip().decode("ascii"))
+            reviewed_merge(pins,child,datetime(1970,1,1,tzinfo=timezone.utc),now,git,
+                           lambda path: review if path=="/pulls/442" else api(path),
+                           number=442,current=current)
+            verify_thai_api_bridge(previous,child,git)
         else:
             _radius_edge(previous, child, git)
         previous = child
