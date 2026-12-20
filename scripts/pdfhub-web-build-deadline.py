@@ -5,11 +5,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import sys
 import time as clock
 
 FILE = Path("/etc/cron.d/.rcat-pdfhub-web-build-window.json")
+SYSCTL = Path("/usr/sbin/sysctl")
 TIMEOUT = Path("/usr/bin/timeout")
 TIMEOUT_TARGETS = {TIMEOUT, Path("/usr/lib/cargo/bin/coreutils/timeout")}
 
@@ -69,6 +71,20 @@ def remaining(raw, env, pins, now):
     return seconds, digest
 
 
+def private_engine_path(path):
+    need(isinstance(path, str) and all(Path(p).is_absolute() for p in path.split(os.pathsep)))
+    projected = path + os.pathsep + str(SYSCTL.parent)
+    need(SYSCTL.resolve(strict=True) == SYSCTL)
+    for parent in SYSCTL.parents:
+        info = parent.lstat()
+        need(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022)
+    info = SYSCTL.lstat()
+    need(stat.S_ISREG(info.st_mode) and info.st_uid == 0
+         and not info.st_mode & 0o022 and bool(info.st_mode & 0o111))
+    need(shutil.which("sysctl", path=projected) == str(SYSCTL))
+    return projected
+
+
 def trusted_timeout_path():
     target = TIMEOUT.resolve(strict=True)
     need(target in TIMEOUT_TARGETS)
@@ -109,6 +125,12 @@ def verify_timeout_parent(pid, script, env):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--engine-path"]:
+        try:
+            print(private_engine_path(os.environ.get("PATH")))
+        except (RuntimeError, ValueError, TypeError, OSError):
+            raise SystemExit("PDFHUB_PRIVATE_ENGINE_PATH=REFUSED") from None
+        sys.exit(0)
     if sys.argv[1:2] == ["--verify-timeout-parent"]:
         try:
             need(len(sys.argv) == 4)

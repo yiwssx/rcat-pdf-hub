@@ -72,6 +72,31 @@ class DeadlineTests(unittest.TestCase):
         with patch.object(Path, "resolve", return_value=Path("/tmp/timeout")), self.assertRaises(ValueError):
             guard.trusted_timeout_path()
 
+    def test_private_engine_path_recovers_actual_missing_sysctl(self):
+        observed = "/usr/bin:/bin:/usr/local/bin"
+        def metadata(path):
+            mode = (stat.S_IFREG if path == guard.SYSCTL else stat.S_IFDIR) | 0o755
+            return SimpleNamespace(st_mode=mode, st_uid=0)
+
+        with (patch.object(Path, "resolve", return_value=guard.SYSCTL),
+              patch.object(Path, "lstat", metadata),
+              patch.object(guard.shutil, "which", side_effect=lambda name, path:
+                           None if path == observed else str(guard.SYSCTL))):
+            self.assertIsNone(guard.shutil.which("sysctl", path=observed))
+            self.assertEqual(guard.private_engine_path(observed), observed+":/usr/sbin")
+            for bad in ("", ".:/usr/bin", "/usr/bin:"):
+                with self.assertRaises(ValueError):
+                    guard.private_engine_path(bad)
+        with (patch.object(Path, "resolve", return_value=guard.SYSCTL),
+              patch.object(Path, "lstat", metadata),
+              patch.object(guard.shutil, "which", return_value="/usr/local/bin/sysctl")):
+            with self.assertRaises(ValueError):
+                guard.private_engine_path(observed)
+        with (patch.object(Path, "resolve", return_value=guard.SYSCTL),
+              patch.object(Path, "lstat", return_value=SimpleNamespace(st_mode=stat.S_IFDIR|0o777, st_uid=0))):
+            with self.assertRaises(ValueError):
+                guard.private_engine_path(observed)
+
     def test_sealed_timeout_parent_only(self):
         script = "/reviewed/scripts/pdfhub-stage-web-candidate.sh"
         argv = ["/usr/bin/timeout", "--signal=TERM", "--kill-after=10s", "95s",
@@ -144,6 +169,9 @@ esac
         self.assertLess(b.index("exec /usr/bin/timeout"), b.index("gh api user"))
         self.assertLess(b.index("--verify-timeout-parent"), b.index("gh api user"))
         self.assertLess(b.index("--verify-timeout-parent"), b.index("--check-standing"))
+        self.assertIn('--setenv="PATH=$engine_path"', b)
+        self.assertIn('engine_path="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --engine-path)"', b)
+        self.assertNotIn('export PATH="$engine_path"', b)
         for token in ("--kill-after=10s", 'RuntimeMaxSec=${engine_seconds}s', "RuntimeMaxUSec", '12s systemd-run',
                       "TimeoutStopUSec", "stop_private_engine", "trap cleanup EXIT", "trap 'exit 143' TERM"):
             self.assertIn(token, b)

@@ -149,6 +149,7 @@ verify_builder() {
 engine_attempted=0
 engine_stop_attempted=0
 engine_unit=""
+engine_path="$PATH"
 private_engine_preflight() {
     base="$HOME/rcat-pdfhub-stage"
     [[ "$out" == "$base/output" && "$base" == "$(realpath -e "$base")" ]] || die "Existing canonical private builder workspace required"
@@ -164,6 +165,11 @@ private_engine_preflight() {
     for ctl in cpu memory; do grep -qw "$ctl" "/sys/fs/cgroup${cg}/cgroup.controllers" || die "Missing user resource controller"; done
     rootless="$(command -v dockerd-rootless.sh)" || die "Existing rootless Docker launcher required"
     [[ "$rootless" == /* && -x "$rootless" ]] || die "Invalid rootless Docker launcher"
+    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+        # RootlessKit invokes sysctl by name through nsenter. Only project
+        # the trusted sbin directory into the private engine child's PATH.
+        engine_path="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --engine-path)"
+    fi
 }
 stop_private_engine() {
     engine_stop_attempted=1
@@ -202,7 +208,7 @@ start_private_engine() {
     fi
     engine_attempted=1
     "${engine_launch[@]}" --user --unit="$engine_unit" --property=Delegate=yes --property=MemoryMax=5G --property=CPUQuota=300% --property=KillMode=control-group "${deadline_unit[@]}" \
-        --setenv="PATH=$PATH" --setenv="XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \
+        --setenv="PATH=$engine_path" --setenv="XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \
         --setenv="DOCKERD_ROOTLESS_ROOTLESSKIT_STATE_DIR=$engine_work/rootlesskit" \
         --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS= --setenv=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=true \
         "$rootless" --host="unix://$sock" --data-root="$engine_work/data" --exec-root="$engine_work/exec" --pidfile="$engine_work/docker.pid" --config-file="$engine_work/daemon.json"
