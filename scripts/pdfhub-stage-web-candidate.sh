@@ -150,11 +150,14 @@ DISCOVERY_PINS
     [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$RUN" =~ ^[1-9][0-9]*$ && "$ARTIFACT" =~ ^[1-9][0-9]*$ && "$WRAPPER" =~ ^[a-f0-9]{64}$ ]] || die "Exact approved source/run/artifact required"
     [[ "$SOURCE" != "$baseline_source" && "$SOURCE" != 92fc7f968cad14b7a664caa3c53e698c34114269 && "$SOURCE" != 645de50a9205f5b54455ea78d8fef26e97640e9c ]] || die "Do not replay accepted source"
 fi
+check_api_publication() {
+    [[ "$(git --no-replace-objects rev-parse "$SOURCE^{tree}")" == "$API_TREE"
+       && "$(git --no-replace-objects rev-list --parents -n1 "$SOURCE")" == "$SOURCE $API_BASE"
+       && "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" == "$SOURCE" ]] || die "Exact approved API main/tree/parent changed"
+}
 check_next_publication() {
     if [[ "$mode" == api ]]; then
-        [[ "$(git --no-replace-objects rev-parse "$SOURCE^{tree}")" == "$API_TREE"
-           && "$(git --no-replace-objects rev-list --parents -n1 "$SOURCE")" == "$SOURCE $API_BASE"
-           && "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" == "$SOURCE" ]] || die "Exact approved API main/tree/parent changed"
+        check_api_publication
         return 0
     fi
     [[ "$mode" == next ]] || return 0
@@ -354,8 +357,9 @@ PIN_CHECK
     if [[ "$api_mode" == 1 ]]; then
         python3 -I -B scripts/pdfhub-stage-api-source.py publication "$work/run.json" "$work/artifact.json" \
             "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
-        check_next_publication
-    elif [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+        check_api_publication
+    else
+    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         [[ "$mode" == next && "$standing" == 1 ]] || die "Protected dependency publication only"
         # The exact projection is already part of discovery; re-run the same
         # trusted entrypoint at this verification boundary, before building.
@@ -379,6 +383,7 @@ PIN_CHECK
             esac
         done < "$work/delta"
         [[ "$web_delta" == 1 ]] || die "No genuine Web source delta"
+    fi
     fi
 fi
 gh api "repos/$REPO/actions/artifacts/$ARTIFACT/zip" > "$work/source.zip"
@@ -486,7 +491,7 @@ chmod 600 "$archive"
 check_next_publication
 if [[ "$api_mode" == 1 ]]; then
     stop_private_engine || die "Private API engine cleanup unconfirmed; preserve attempt"
-    check_next_publication
+    check_api_publication
     deadline_recheck
     api_pins=("$SOURCE" "$API_TREE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$API_IMAGE" "$API_WEB_RECEIPT")
     python3 -I -B scripts/pdfhub-stage-oci.py api-update-receipt "$candidate" "$pub" "${api_pins[@]}" >/dev/null
@@ -494,7 +499,7 @@ if [[ "$api_mode" == 1 ]]; then
     openssl dgst -sha256 -sign "$priv" -out "$candidate/api-replacement.sig" "$candidate/api-replacement.json"
     chmod 600 "$candidate/api-replacement.sig"
     python3 -I -B scripts/pdfhub-stage-oci.py api-update-verify "$candidate" "$pub" "${api_pins[@]}"
-    check_next_publication
+    check_api_publication
     deadline_recheck
     echo "PDFHUB_API_PRIVATE_CANDIDATE=$candidate"
     echo "PDFHUB_API_SIGNED_CANDIDATE=PASS"
