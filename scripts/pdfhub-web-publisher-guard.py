@@ -288,7 +288,8 @@ def reviewed_merge(env, source, start, now, git, api, *, number=REVIEWED_PR, cur
     need(api("/git/ref/heads/main")["object"]["sha"] == (current or source))
 
 
-def required_workflow_ci(source, api, workflow, required_jobs, *, require_web_smoke=False):
+def required_workflow_ci(source, api, workflow, required_jobs, *, require_web_smoke=False, required_named_step=None):
+    need(not (require_web_smoke and required_named_step))
     data = api("/actions/workflows/" + str(workflow) + "/runs?head_sha=" + source
                + "&branch=main&event=push&per_page=5")
     rows = data["workflow_runs"]
@@ -312,8 +313,8 @@ def required_workflow_ci(source, api, workflow, required_jobs, *, require_web_sm
         job = matches[0]
         need(job["run_id"] == r["id"] and job["head_sha"] == source
              and job["status"] == "completed" and job["conclusion"] == "success")
-        if require_web_smoke and name == "ci/required":
-            steps = [s for s in job.get("steps", []) if s.get("name") == WEB_SMOKE]
+        if (require_web_smoke or required_named_step) and name == "ci/required":
+            steps = [s for s in job.get("steps", []) if s.get("name") == (required_named_step or WEB_SMOKE)]
             need(len(steps) == 1 and steps[0].get("status") == "completed"
                  and steps[0].get("conclusion") == "success")
     return True

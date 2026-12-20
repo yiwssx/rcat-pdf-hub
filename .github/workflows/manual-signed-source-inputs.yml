@@ -11,6 +11,11 @@ on:
       - 'apps/web/lib/**'
       # Reviewed recovery #432 triggers on this file, but still needs owner, base and PR-tree enrollment.
       - 'scripts/pdfhub-web-exact-projection.py'
+      - 'apps/api/app/page_ranges.py'
+      - 'apps/api/app/services/pdf_page_geometry.py'
+      - 'apps/api/app/services/pdf_page_selection.py'
+      - 'apps/api/app/services/pdf_grayscale.py'
+      - 'apps/api/app/services/pdf_tools.py'
 
 permissions:
   contents: read
@@ -24,10 +29,11 @@ jobs:
       (github.event_name == 'push' && github.actor_id == '48784420' &&
       github.triggering_actor == 'yiwssx' && github.run_attempt == '1' &&
       github.event.forced == false && github.event.deleted == false &&
-      vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
+      (vars.RCAT_PDFHUB_API_PUBLISHER_ENABLED == 'true' ||
+      (vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
       (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-product:')) &&
       (vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE == '' ||
-      github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE)))
+      github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE)))))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -40,8 +46,23 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify one separately enrolled Web source publication
+      - name: Classify the owner-push source lane
         if: github.event_name == 'push'
+        id: source-lane
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          source = os.environ['GITHUB_SHA']
+          paths = subprocess.check_output(['git', '--no-replace-objects', 'diff-tree',
+              '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', source]).split(b'\0')
+          files = [path for path in paths if path]
+          api = bool(files) and all(path.startswith(b'apps/api/') for path in files)
+          with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='ascii') as output:
+              print('lane=' + ('api' if api else 'web'), file=output)
+          PY
+      - name: Verify one separately enrolled Web source publication
+        if: github.event_name == 'push' && steps.source-lane.outputs.lane == 'web'
         env:
           PILOT_BASE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_BASE }}
           PILOT_EXACT_SOURCE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE }}
@@ -49,7 +70,20 @@ jobs:
           PILOT_PR_TREE: ${{ vars.RCAT_PDFHUB_WEB_PILOT_PR_TREE }}
           PILOT_ISSUED_AT: ${{ vars.RCAT_PDFHUB_WEB_PILOT_ISSUED_AT }}
           PILOT_EXPIRES_AT: ${{ vars.RCAT_PDFHUB_WEB_PILOT_EXPIRES_AT }}
-        run: python3 scripts/pdfhub-web-publisher-guard.py
+          WEB_PILOT_ENABLED: ${{ vars.RCAT_PDFHUB_WEB_PILOT_ENABLED }}
+        run: |
+          test "$WEB_PILOT_ENABLED" = true
+          python3 scripts/pdfhub-web-publisher-guard.py
+      - name: Verify separately enrolled API source publication
+        if: github.event_name == 'push' && steps.source-lane.outputs.lane == 'api'
+        env:
+          API_PUBLISHER_ENABLED: ${{ vars.RCAT_PDFHUB_API_PUBLISHER_ENABLED }}
+          API_PUBLISHER_BASE: ${{ vars.RCAT_PDFHUB_API_PUBLISHER_BASE }}
+          API_PUBLISHER_ISSUED_AT: ${{ vars.RCAT_PDFHUB_API_PUBLISHER_ISSUED_AT }}
+          API_PUBLISHER_EXPIRES_AT: ${{ vars.RCAT_PDFHUB_API_PUBLISHER_EXPIRES_AT }}
+        run: |
+          test "$API_PUBLISHER_ENABLED" = true
+          python3 scripts/pdfhub-api-publisher-guard.py
       - name: Verify tracked source and excluded institutional fonts
         shell: bash
         run: |
