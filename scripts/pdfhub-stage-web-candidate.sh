@@ -13,14 +13,22 @@ die() { printf 'PDFHUB_WEB_BUILD_BLOCKED=%s\n' "$*" >&2; exit 1; }
 [[ "${PDFHUB_STAGE_APPROVAL:-}" == APPROVED_PRIVATE_STAGE_BUILD_ONLY ]] || die "Explicit Web-only build acknowledgement required"
 mode=repair
 api_mode=0
+api_recurring=0
 component=web
 API_BASE=30977cd42df1b235896fe23f644e2fbb59553ea5
 API_TREE=3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7
 API_IMAGE=sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f
 API_WEB_RECEIPT=32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1
 if [[ "${1:-}" == --api-private-engine ]]; then
-    [[ $# == 5 && "${PDFHUB_STAGE_API_APPROVAL:-}" == APPROVED_EXACT_API_STAGE_BUILD_ONLY
-       && ! -v PDFHUB_STAGE_STANDING_DIGEST && ! -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]] || die "Exact API private build approval only"
+    [[ $# == 5 && ! -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]] || die "Scoped API private build only"
+    case "${PDFHUB_STAGE_API_APPROVAL:-}" in
+        APPROVED_EXACT_API_STAGE_BUILD_ONLY)
+            [[ ! -v PDFHUB_STAGE_STANDING_DIGEST ]] || die "Exact API private build only" ;;
+        APPROVED_RECURRING_API_STAGE_BUILD_ONLY)
+            [[ -v PDFHUB_STAGE_STANDING_DIGEST && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Recurring API standing projection required"
+            api_recurring=1 ;;
+        *) die "Scoped API private build approval required" ;;
+    esac
     api_mode=1
     component=api
 fi
@@ -68,7 +76,7 @@ fi
 bridge="${PDFHUB_STAGE_PILOT_BRIDGE:-}"
 standing=0
 recovery_mode=ORDINARY
-if [[ -v PDFHUB_STAGE_STANDING_DIGEST ]]; then
+if [[ -v PDFHUB_STAGE_STANDING_DIGEST && "$api_recurring" == 0 ]]; then
     [[ $# == 1 && ( "$1" == --discover-next || "$1" == --discover-next-private-engine ) && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Standing discovery only"
     python3 -I -B scripts/pdfhub-web-discover.py --check-standing
     standing=1
@@ -81,6 +89,14 @@ if [[ "$api_mode" == 1 ]]; then
     private_engine=1
     baseline_source="$API_BASE"
     SOURCE="$2"; RUN="$3"; ARTIFACT="$4"; WRAPPER="$5"
+    api_parent="$API_BASE"
+    if [[ "$api_recurring" == 1 ]]; then
+        publication_event=push
+        metadata="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --api-window-metadata \
+            "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$PDFHUB_BUILD_WINDOW_SEAL")"
+        read -r API_TREE api_parent api_prior_source api_prior_receipt API_IMAGE API_WEB_RECEIPT api_start api_end <<<"$metadata"
+        baseline_source="$api_parent"
+    fi
 elif [[ $# != 0 ]]; then
     mode=update
     if [[ "$1" == --next-update || "$1" == --discover-next || "$1" == --discover-next-private-engine ]]; then
@@ -156,7 +172,7 @@ DISCOVERY_PINS
 fi
 check_api_publication() {
     [[ "$(git --no-replace-objects rev-parse "$SOURCE^{tree}")" == "$API_TREE"
-       && "$(git --no-replace-objects rev-list --parents -n1 "$SOURCE")" == "$SOURCE $API_BASE"
+       && "$(git --no-replace-objects rev-list --parents -n1 "$SOURCE")" == "$SOURCE $api_parent"
        && "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" == "$SOURCE" ]] || die "Exact approved API main/tree/parent changed"
 }
 check_next_publication() {
@@ -359,8 +375,15 @@ if not (r.get("id") == run and r.get("head_sha") == source and r.get("head_branc
 PIN_CHECK
     git merge-base --is-ancestor "$baseline_source" "$SOURCE" || die "Not a descendant of accepted Web source"
     if [[ "$api_mode" == 1 ]]; then
+        if [[ "$api_recurring" == 1 ]]; then
+            gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=latest&per_page=30" > "$work/jobs.json"
+            python3 -I -B scripts/pdfhub-stage-api-source.py recurring-publication \
+                "$work/run.json" "$work/artifact.json" "$work/jobs.json" "$SOURCE" "$RUN" "$ARTIFACT" \
+                "sha256:$WRAPPER" "$api_start" "$api_end"
+        else
         python3 -I -B scripts/pdfhub-stage-api-source.py publication "$work/run.json" "$work/artifact.json" \
             "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
+        fi
         check_api_publication
     else
     if [[ -v PDFHUB_STAGE_RELEASE_SCOPE || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
@@ -506,11 +529,16 @@ if [[ "$api_mode" == 1 ]]; then
     check_api_publication
     deadline_recheck
     api_pins=("$SOURCE" "$API_TREE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$API_IMAGE" "$API_WEB_RECEIPT")
-    python3 -I -B scripts/pdfhub-stage-oci.py api-update-receipt "$candidate" "$pub" "${api_pins[@]}" >/dev/null
+    receipt_mode=api-update
+    if [[ "$api_recurring" == 1 ]]; then
+        api_pins+=("$api_parent" "$api_prior_source" "$api_prior_receipt")
+        receipt_mode=api-recurring
+    fi
+    python3 -I -B scripts/pdfhub-stage-oci.py "$receipt_mode-receipt" "$candidate" "$pub" "${api_pins[@]}" >/dev/null
     deadline_recheck
     openssl dgst -sha256 -sign "$priv" -out "$candidate/api-replacement.sig" "$candidate/api-replacement.json"
     chmod 600 "$candidate/api-replacement.sig"
-    python3 -I -B scripts/pdfhub-stage-oci.py api-update-verify "$candidate" "$pub" "${api_pins[@]}"
+    python3 -I -B scripts/pdfhub-stage-oci.py "$receipt_mode-verify" "$candidate" "$pub" "${api_pins[@]}"
     check_api_publication
     deadline_recheck
     echo "PDFHUB_API_PRIVATE_CANDIDATE=$candidate"
