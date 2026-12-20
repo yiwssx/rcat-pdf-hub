@@ -13,6 +13,7 @@ import time as clock
 
 FILE = Path("/etc/cron.d/.rcat-pdfhub-web-build-window.json")
 API_FILE = Path("/etc/cron.d/.rcat-pdfhub-api-build-window.json")
+RECURRING_API_APPROVAL = "APPROVED_RECURRING_API_STAGE_BUILD_ONLY"
 API_TREE = "3bf09bf79e7ff306c676b7ab02ff63e61faa0cc7"
 API_BASE_IMAGE = "sha256:8d6a94d0f0572588dc47439647e284bd061172503b455b7b1629c2705630c77f"
 API_WEB_RECEIPT = "32f8973d86e43ecf29743d6eb912faa35a8e4809702e7df0f87d88bc82bcfba1"
@@ -119,6 +120,40 @@ def api_remaining(raw, env, pins, now):
     seconds=int((end-now).total_seconds())
     need(seconds>30)
     return seconds,digest
+
+
+def api_window(raw, env, pins, now):
+    authority = env.get("PDFHUB_STAGE_API_APPROVAL")
+    q = json.loads(raw, object_pairs_hook=unique)
+    if authority != RECURRING_API_APPROVAL:
+        seconds, seal = api_remaining(raw, env, pins, now)
+        return seconds, seal, q
+    need(type(q) is dict and set(q) == {
+        "kind", "repository_id", "source", "tree", "run_id", "artifact_id", "wrapper_digest",
+        "source_parent", "baseline_api_source", "baseline_api_receipt", "baseline_api_image",
+        "baseline_web_receipt", "standing_digest", "standing_issued_at", "standing_expires_at",
+        "issued_at", "expires_at",
+    })
+    need(q["kind"] == "rcat.pdfhub.api.private-build-window.v2" and q["repository_id"] == 1343419944
+         and q["standing_digest"] == env.get("PDFHUB_STAGE_STANDING_DIGEST")
+         and q["source"] not in {q["source_parent"], q["baseline_api_source"]}
+         and all(type(q[k]) is int and q[k] > 0 for k in ("run_id", "artifact_id")))
+    groups = ((r"[a-f0-9]{40}", ("source", "tree", "source_parent", "baseline_api_source")),
+              (r"[a-f0-9]{64}", ("baseline_api_receipt", "baseline_web_receipt")),
+              (r"sha256:[a-f0-9]{64}", ("wrapper_digest", "standing_digest", "baseline_api_image")))
+    for pattern, keys in groups:
+        need(all(type(q[k]) is str and re.fullmatch(pattern, q[k])
+                 and set(q[k].split(":")[-1]) != {"0"} for k in keys))
+    standing_start, standing_end, start, end = map(time, (q["standing_issued_at"], q["standing_expires_at"],
+                                                           q["issued_at"], q["expires_at"]))
+    need(standing_start <= start <= now < end <= standing_end <= standing_start + timedelta(days=30)
+         and end <= start + timedelta(hours=2))
+    seal = hashlib.sha256(raw).hexdigest()
+    expected = [q["source"], str(q["run_id"]), str(q["artifact_id"]), q["wrapper_digest"]]
+    need(pins in (expected, expected + [seal]))
+    seconds = int((end - now).total_seconds())
+    need(seconds > 30)
+    return seconds, seal, q
 
 
 def private_record(root, name):
@@ -253,10 +288,11 @@ def verify_timeout_parent(pid, script, env):
     ticks = int((proc/"stat").read_text().rsplit(")", 1)[1].split()[19])
     elapsed = clock.clock_gettime(clock.CLOCK_BOOTTIME) - ticks/os.sysconf("SC_CLK_TCK")
     api_args=None
-    if env.get("PDFHUB_STAGE_API_APPROVAL")=="APPROVED_EXACT_API_STAGE_BUILD_ONLY":
-        q=json.loads(protected_path(API_FILE),object_pairs_hook=unique)
+    if env.get("PDFHUB_STAGE_API_APPROVAL") in ("APPROVED_EXACT_API_STAGE_BUILD_ONLY", RECURRING_API_APPROVAL):
+        envelope = protected_path(API_FILE)
+        q=json.loads(envelope,object_pairs_hook=unique)
         pins=[q["source"],str(q["run_id"]),str(q["artifact_id"]),q["wrapper_digest"]]
-        seconds,seal=api_remaining(protected_path(API_FILE),env,pins,datetime.now(timezone.utc))
+        seconds,seal,_=api_window(envelope,env,pins,datetime.now(timezone.utc))
         api_args=["--api-private-engine",*pins[:3],pins[3][7:]]
     else:
         seconds, seal = remaining(protected(), env, [], datetime.now(timezone.utc))
@@ -272,9 +308,17 @@ if __name__ == "__main__":
         except (IndexError, KeyError, RuntimeError, ValueError, TypeError, OSError, subprocess.SubprocessError):
             raise SystemExit("PDFHUB_PRIVATE_BUILD_RECOVERY=REFUSED") from None
         sys.exit(0)
-    if sys.argv[1:2] == ["--api-window"]:
+    if sys.argv[1:2] in (["--api-window"], ["--api-window-metadata"]):
         try:
-            print(*api_remaining(protected_path(API_FILE),os.environ,sys.argv[2:],datetime.now(timezone.utc)))
+            args = sys.argv[2:]
+            seconds, seal, record = api_window(protected_path(API_FILE), os.environ, args, datetime.now(timezone.utc))
+            if sys.argv[1] == "--api-window-metadata":
+                need(len(args) == 5 and record["kind"] == "rcat.pdfhub.api.private-build-window.v2")
+                print(*(record[k] for k in ("tree", "source_parent", "baseline_api_source",
+                                           "baseline_api_receipt", "baseline_api_image", "baseline_web_receipt",
+                                           "standing_issued_at", "standing_expires_at")))
+            else:
+                print(seconds, seal)
         except (KeyError,ValueError,TypeError,OSError):
             raise SystemExit("PDFHUB_API_PRIVATE_BUILD_WINDOW=REFUSED") from None
         sys.exit(0)
