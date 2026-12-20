@@ -389,14 +389,26 @@ def add_page_numbers(
         page = writer.pages[-1]
         width = float(page.mediabox.width)
         height = float(page.mediabox.height)
+        rotation = page.rotation % 360
+        overlay_width, overlay_height = (height, width) if rotation in (90, 270) else (width, height)
         display_page = start_number + index
         text = _format_page_number(format_text, display_page, total)
-        x, y, align = _text_coordinates(width, height, position, margin)
+        x, y, align = _text_coordinates(overlay_width, overlay_height, position, margin)
 
         def draw(c: canvas.Canvas, *, _text=text, _x=x, _y=y, _align=align):
             _draw_text(c, _text, _x, _y, _align, font, font_size)
 
-        page.merge_page(_overlay_page(width, height, draw))
+        overlay = _overlay_page(overlay_width, overlay_height, draw)
+        if rotation in (90, 180, 270):
+            # Map the upright overlay back into page coordinates without changing
+            # existing content, page rotation, or annotation geometry.
+            shift_x, shift_y = {90: (width, 0), 180: (width, height), 270: (0, height)}[rotation]
+            to_source = Transformation().rotate(rotation).translate(
+                shift_x + float(page.mediabox.left), shift_y + float(page.mediabox.bottom)
+            )
+            page.merge_transformed_page(overlay, to_source)
+        else:
+            page.merge_page(overlay)
     with output.open("wb") as fh:
         writer.write(fh)
 
