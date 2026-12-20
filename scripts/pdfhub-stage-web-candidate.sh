@@ -180,15 +180,34 @@ private_engine_preflight() {
     for ctl in cpu memory; do grep -qw "$ctl" "/sys/fs/cgroup${cg}/cgroup.controllers" || die "Missing user resource controller"; done
     rootless="$(command -v dockerd-rootless.sh)" || die "Existing rootless Docker launcher required"
     [[ "$rootless" == /* && -x "$rootless" ]] || die "Invalid rootless Docker launcher"
-    if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
-        # RootlessKit invokes sysctl by name through nsenter. Only project
-        # the trusted sbin directory into the private engine child's PATH.
-        engine_path="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --engine-path)"
-    fi
+    # RootlessKit needs trusted sysctl in both recurring and recovery modes.
+    engine_path="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --engine-path)"
+    [[ -n "$engine_path" ]] || die "Private engine PATH refused"
+}
+stop_private_buildkit() {
+    local id root security state name="buildx_buildkit_${builder}0"
+    local -a cli=(/usr/bin/timeout --signal=TERM --kill-after=1s 8s docker -H "unix://$sock")
+    [[ -S "$sock" && ! -L "$sock" && "$(stat -c '%u' "$sock")" == "$(id -u)" ]] || return 1
+    root="$("${cli[@]}" info --format '{{.DockerRootDir}}')" || return 1
+    security="$("${cli[@]}" info --format '{{json .SecurityOptions}}')" || return 1
+    [[ "$root" == "$engine_work/data" && "$security" == *'name=rootless'* ]] || return 1
+    id="$("${cli[@]}" container ls -a --no-trunc --filter "name=^/${name}$" --format '{{.ID}}')" || return 1
+    [[ -n "$id" ]] || return 0
+    [[ "$id" =~ ^[a-f0-9]{64}$ ]] || return 1
+    "${cli[@]}" container stop --time 5 "$id" >/dev/null || return 1
+    state="$("${cli[@]}" container inspect --format '{{.Name}} {{.State.Running}} {{.State.Pid}}' "$id")" || return 1
+    [[ "$state" == "/$name false 0" ]]
 }
 stop_private_engine() {
     engine_stop_attempted=1
-    local load active pid
+    local load active pid child_ok=1
+    # Stop the exact BuildKit child while its private daemon is still reachable.
+    # A failed child shutdown never permits admission, even if the unit stops.
+    if [[ -S "$sock" || -L "$sock" ]]; then
+        stop_private_buildkit || child_ok=0
+    elif [[ ${engine_socket_ready:-0} == 1 ]]; then
+        child_ok=0
+    fi
     # Only the unique transient unit created for this candidate.
     load="$(systemctl --user show "$engine_unit.service" -p LoadState --value)" || return 1
     if [[ "$load" != not-found ]]; then
@@ -200,7 +219,7 @@ stop_private_engine() {
         pid="$(systemctl --user show "$engine_unit.service" -p MainPID --value)" || return 1
         [[ "$active" == inactive && "$pid" == 0 ]] || return 1
     fi
-    [[ ! -S "$sock" && ! -L "$sock" ]] || return 1
+    [[ ! -S "$sock" && ! -L "$sock" && "$child_ok" == 1 ]] || return 1
     echo "PDFHUB_PRIVATE_ENGINE_STOP=PASS"
 }
 start_private_engine() {
@@ -232,6 +251,7 @@ start_private_engine() {
         sleep 2
     done
     [[ -S "$sock" && ! -L "$sock" && "$(stat -c '%u' "$sock")" == "$(id -u)" ]] || die "Private socket not ready"
+    engine_socket_ready=1
     [[ "$(docker -H "unix://$sock" info --format '{{.DockerRootDir}}')" == "$engine_work/data" ]] || die "Private data root mismatch"
     docker -H "unix://$sock" info --format '{{json .SecurityOptions}}' | grep -q 'name=rootless' || die "Private engine not rootless"
     [[ "$(systemctl --user show "$engine_unit.service" -p MemoryMax --value)" == 5368709120 ]] || die "Engine memory limit missing"
