@@ -237,6 +237,47 @@ esac
             self.assertEqual(trace.read_text().splitlines(),
                              ["deadline", "deadline", "supervisor", "owner", "standing"])
 
+    def test_failed_original_routes_only_exact_recovery_to_fixed_predecessor(self):
+        b=(ROOT/"scripts/pdfhub-stage-web-candidate.sh").read_text()
+        begin=b.index('if [[ $# != 0 ]]; then'+"\n"+'    mode=update')
+        end=b.index('        metadata="$(discover_next)"',begin)
+        snippet=b[begin:end]+'        echo REACHED_DISCOVERY\n    fi\nfi\n'
+        with tempfile.TemporaryDirectory() as folder:
+            base=Path(folder)
+            output=base/"output"
+            output.mkdir()
+            (output/("web-next-build-"+guard.RECOVERY_BASELINE+".attempt.json")).write_text("{}")
+            prelude=r'''
+set -euo pipefail
+die() { echo "$*" >&2; exit 1; }
+python3() {
+    case "$*" in
+       *--recovery-check*) echo CHECK >> "$TRACE"
+           [[ "$MODE" != REFUSED ]] || return 1
+           printf '%s\n' "$MODE" ;;
+       *web-published-tip*) echo STRICT_TIP >> "$TRACE"; return 1 ;;
+       *web-published-predecessor*) echo "FIXED:${@: -1}" >> "$TRACE"; printf '%s\n' "${@: -1}" ;;
+       *) return 1 ;;
+    esac
+}
+standing=1
+bridge="$FIXED_BRIDGE"
+recovery_mode=ORDINARY
+'''
+            trace=base/"trace"
+            env=dict(PATH="/usr/bin:/bin", TRACE=str(trace), FIXED_BRIDGE=guard.RECOVERY_BRIDGE,
+                     PDFHUB_STAGE_NEXT_APPROVAL="APPROVED_NEXT_PRIVATE_STAGE_BUILD_ONLY",
+                     PDFHUB_STAGE_OUTPUT_ROOT=str(output), PDFHUB_STAGE_VERIFY_KEY="fixture",
+                     PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE=guard.RECOVERY_TREE)
+            for mode,want,seen in (("REFUSED",1,["CHECK"]),("ORDINARY",1,["CHECK","STRICT_TIP"]),
+                                  ("RECOVERY",0,["CHECK","FIXED:"+guard.RECOVERY_BASELINE])):
+                trace.write_text("")
+                p=subprocess.run(["bash","-c",prelude+snippet,"fixture","--discover-next-private-engine"],
+                                 env=dict(env,MODE=mode),text=True,capture_output=True,timeout=4)
+                self.assertEqual(p.returncode,want,p.stderr)
+                self.assertEqual(trace.read_text().splitlines(),seen)
+                self.assertEqual("REACHED_DISCOVERY" in p.stdout,want==0)
+
     def test_launcher_cleanup_and_deadline_contract(self):
         script = ROOT/"scripts/pdfhub-stage-web-candidate.sh"
         subprocess.run(["bash","-n",str(script)], check=True)

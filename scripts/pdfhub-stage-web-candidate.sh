@@ -59,8 +59,19 @@ if [[ $# != 0 ]]; then
         publication_event=push
         baseline_source=62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56
         if [[ "$standing" == 1 ]]; then
-            baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-tip \
-                "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${bridge:?}")"
+            if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+                recovery_mode="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-check "$baseline_source")"
+            fi
+            if [[ "$recovery_mode" == RECOVERY ]]; then
+                # The exact terminal attempt is not a signed publication.
+                # Verify the fixed pre-attempt anchor, never a partial tip.
+                [[ "$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-predecessor \
+                    "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "$baseline_source")" == "$baseline_source" ]] || die "Recovery predecessor differs"
+            else
+                [[ "$recovery_mode" == ORDINARY ]] || die "Unknown build recovery mode"
+                baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-tip \
+                    "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${bridge:?}")"
+            fi
             if [[ "$baseline_source" != 62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56 ]]; then
                 bridge="$baseline_source"
             fi
@@ -77,9 +88,6 @@ if [[ $# != 0 ]]; then
         # after a completed OR partial one-use attempt. Atomic reservation
         # below still arbitrates simultaneous first polls.
         existing_attempt="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}/web-next-build-${baseline_source}.attempt.json"
-        if [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
-            recovery_mode="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-check "$baseline_source")"
-        fi
         if [[ "$recovery_mode" != RECOVERY ]]; then
             [[ "$recovery_mode" == ORDINARY ]] || die "Unknown build recovery mode"
             [[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"

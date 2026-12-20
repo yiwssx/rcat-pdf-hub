@@ -312,6 +312,9 @@ class StagingOciTests(unittest.TestCase):
                     marker.chmod(0o600)
                     with self.assertRaises(stage.EvidenceError):
                         stage.published_predecessor(root, key, source)
+                    with self.assertRaisesRegex(stage.EvidenceError, "Unsettled Web build"):
+                        stage.published_predecessor(root, key, None, first_bridge=bridge)
+                    self.assertEqual(stage.published_predecessor(root, key, tip["source"]), tip)
                     directory, binding = signed_successor(stage, root, private, key, tip, reservation,
                                                          issued_at="2026-12-09T00:00:00Z",
                                                          expires_at="2026-12-10T00:00:00Z")
