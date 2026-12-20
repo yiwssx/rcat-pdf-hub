@@ -300,3 +300,42 @@ class ProductToolingBridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"tooling change"):
             oci.verify_web_product_tooling(api,tooling,tree,git)
 
+    def test_tooling_bridge_requires_original_signed_api_custody_and_keeps_legacy_tip(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        spec=importlib.util.spec_from_file_location("oci", Path(__file__).resolve().parents[1]/"pdfhub-stage-oci.py")
+        oci=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(oci)
+        api, tooling = "b"*40, "c"*40
+        wrapper="sha256:"+"7"*64
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            key=root/"key.pem"
+            key.write_text("test-only signer")
+            tip=dict(source=oci.API_WEB_SOURCE, manifest="sha256:"+"8"*64,
+                     receipt_sha256=oci.API_PREVIOUS_WEB_RECEIPT, run_id=1)
+            with patch.object(oci,"web_anchor",return_value=tip), \
+                 patch.object(oci,"sha256_path",return_value=oci.WEB_SIGNER_KEY_SHA), \
+                 patch.object(oci,"verify_api_update") as verify:
+                self.assertEqual(oci.published_predecessor(root,key,tip["source"]),tip)
+                with self.assertRaisesRegex(ValueError,"Missing or ambiguous"):
+                    oci.published_predecessor(root,key,tooling,api_bridge=api,product_bridge=tooling)
+                verify.assert_not_called()
+                candidate=root/("pdfhub-stage-api-"+api[:12]+"-source1")
+                candidate.mkdir(mode=0o700)
+                evidence={"signed_source_inputs_run_id":3, "source_artifact_id":4,
+                          "source_wrapper_digest":wrapper}
+                for name in ("api-replacement.json","api-replacement.sig","api.oci.tar"):
+                    p=candidate/name
+                    p.write_text(json.dumps(evidence) if name.endswith(".json") else "fixture")
+                    p.chmod(0o600)
+                self.assertEqual(
+                    oci.published_predecessor(root,key,tooling,api_bridge=api,product_bridge=tooling),tip)
+                verify.assert_called_once_with(candidate,key,source=api,tree=oci.API_REVIEWED_TREE,
+                    run_id=3,artifact_id=4,wrapper_digest=wrapper,
+                    baseline_api_image=oci.API_PREVIOUS_IMAGE,
+                    baseline_web_receipt=oci.API_PREVIOUS_WEB_RECEIPT)
+                verify.side_effect=ValueError("Bad API signature")
+                with self.assertRaisesRegex(ValueError,"Bad API signature"):
+                    oci.published_predecessor(root,key,tooling,api_bridge=api,product_bridge=tooling)
