@@ -1,6 +1,7 @@
 import hashlib
 import re
 import shutil
+import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -14,7 +15,10 @@ from fastapi import HTTPException, UploadFile
 from app.config import get_settings
 
 settings = get_settings()
-SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
+# Preserve Thai letters, combining marks and digits, but not separators,
+# control characters or other unsafe filename characters.
+SAFE_NAME = re.compile(r"[^A-Za-z0-9\u0e01-\u0e3a\u0e40-\u0e4e\u0e50-\u0e59._-]+")
+MAX_FILENAME_BYTES = 180
 S3_PREFIX = "s3:"
 
 
@@ -71,9 +75,22 @@ def ensure_storage() -> None:
 
 
 def safe_filename(name: str) -> str:
-    name = Path(name or "upload.bin").name
-    cleaned = SAFE_NAME.sub("_", name).strip("._")
-    return cleaned[:180] or "upload.bin"
+    # Work on the actual basename (including Windows browser paths). Keep the
+    # submitted terminal ASCII suffix separate from sanitization: otherwise a
+    # Thai-only stem becomes "_", and strip("._") removes the extension dot.
+    name = Path(unicodedata.normalize("NFC", (name or "upload.bin").replace("\\", "/"))).name
+    suffix = Path(name).suffix
+    stem = name[:-len(suffix)] if suffix else name
+    cleaned = SAFE_NAME.sub("_", stem).strip("._")
+    # An absent/malformed suffix must not become an allowed type by cleaning.
+    # The existing file-type and signature gate rejects unsupported .bin.
+    if not re.fullmatch(r"\.[A-Za-z0-9]{1,16}", suffix):
+        suffix = ".bin"
+    # Bound UTF-8 bytes (not code points), leaving room for the UUID prefix and
+    # suffix on the existing staging filesystem. Never truncate the suffix.
+    budget = MAX_FILENAME_BYTES - len(suffix)
+    cleaned = cleaned.encode("utf-8")[:budget].decode("utf-8", errors="ignore").rstrip("._")
+    return (cleaned or "upload") + suffix
 
 
 async def save_upload(upload: UploadFile) -> tuple[Path, int, str, str]:
