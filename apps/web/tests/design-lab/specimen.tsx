@@ -37,8 +37,8 @@ const candidates = [
 
 function Sample({ id, scale, family }: typeof candidates[number]) {
   return (
-    <article data-scale={scale} data-family={family} aria-labelledby={id}>
-      <div className="sample-key" lang="en"><b>{id}</b>Noto Sans Thai{family === "Looped" && " Looped"} · {scale}</div>
+    <article data-scale={scale} data-family={family} aria-labelledby={`${id}-key ${id}`}>
+      <div id={`${id}-key`} className="sample-key" lang="en"><b>{id}</b>Noto Sans Thai{family === "Looped" && " Looped"} · {scale}</div>
       <h2 id={id}>ตรวจสอบไฟล์ PDF</h2>
       <p>ตรวจชื่อและลำดับหน้าก่อนบันทึก เพื่อให้ได้เอกสารที่ถูกต้อง</p>
       <div className="sample-file">
@@ -49,7 +49,7 @@ function Sample({ id, scale, family }: typeof candidates[number]) {
         </div>
       </div>
       <label htmlFor={`name-${id}`}>ชื่อไฟล์ผลลัพธ์</label>
-      <Input id={`name-${id}`} autoComplete="off" defaultValue="ปีนี้.pdf" />
+      <Input id={`name-${id}`} name={`filename-${id}`} autoComplete="off" defaultValue="ปีนี้.pdf" />
       <details>
         <summary>รายละเอียดไฟล์</summary>
         <table><caption>ข้อมูลเอกสาร</caption>
@@ -89,5 +89,5 @@ export function specimen() {
 // No lab overrides here. Measure the component defaults against the built cascade.
 export function controlSample() {
   return renderToStaticMarkup(<html lang="th"><head><style>{builtStyles()}</style></head>
-    <body><Button size="sm">เลือกไฟล์ PDF</Button><Input aria-label="ค้นหา" /></body></html>);
+    <body><Button size="sm">เลือกไฟล์ PDF</Button><Input name="search" autoComplete="off" aria-label="ค้นหา" /></body></html>);
 }

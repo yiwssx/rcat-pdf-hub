@@ -32,7 +32,7 @@ This is the continuation of Candy UI, and the only tracker for V1. The current V
 | UI-C1 | Fix selected-file row/grid and keyboard-friendly icon controls shared by one/multiple-file intakes | **TODO / P0** | B1 | one and multiple files, reorder/remove one-row alignment at desktop/mobile |
 | UI-C2 | Balance upload/library layout and concise review CTA across 13 tools | **TODO / P1** | C1 | 13 routes with 0/1/2/many inputs; CTA visible at 1366×768 and 390×844 |
 | UI-C3 | Align ToolWorkspace configuration/preview with intake and step indicator | **TODO** | C2 | all tool variants, input review/submit/preview, no payload/API change |
-| UI-D1 | Unify Workspace / My Files / file-detail presentation and copy | **TODO** | B2 | empty/search/pagination/upload/error screens at 5 viewports |
+| UI-D1 | Unify Workspace / My Files / file-detail presentation and copy | **TODO** | B2 | empty/search/pagination/upload/error screens at seven widths and relevant boundaries |
 | UI-D2 | Unify My Jobs, job status and result/download presentation | **TODO** | D1 | queued/running/completed/failed, expired/denied/output, valid download |
 | UI-D3 | Apply visual foundation to six Admin areas, retaining isolation and audit controls | **TODO** | D2 | operator/viewer/admin negative permissions; responsive and accessible |
 | UI-E1 | Automated screenshot comparisons, keyboard/a11y/contrast and long Thai filename checks | **TODO** | C/D | stable artifacts + approved diff thresholds, no hidden primary controls |
@@ -75,7 +75,7 @@ Critical assertions:
 
 | Date | Scope | Evidence | Outcome |
 | --- | --- | --- | --- |
-| 2026-12-21 | V1 Phase 0/1 | [Local results](../audits/unified-v1/README.md), [geometry](../audits/unified-v1/row-390.png) | Multi-input wrap reproduced. Candidate B recommended for review. A3, production equivalence and deployment remain open. |
+| 2026-12-21 | V1 Phase 0/1 | [Draft #448 checks](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks), [Local results](../audits/unified-v1/README.md), [geometry](../audits/unified-v1/row-390.png) | Multi-input wrap reproduced. Candidate B recommended for review. A3, production equivalence and deployment remain open. |
 | 2026-10-19 | A2 deterministic screenshot gallery | PR #168 merge `9890d3f004ff276ccce4da267bfa50f7653c0bc2`; Web CI #39232638160 PASS; CodeQL, Dependency Review PASS; `candy-ui-baseline` 42 PNG + HTML, downloaded and inspected representative operator/mobile/Admin images | **A2 DONE for synthetic screenshots; A3 operator sign-off and production verification PENDING** |
 | 2026-10-19 | A1 baseline source audit and existing Skills inspection | `docs/audits/candy-ui-phase-a-2026-10-19.md`; source `5ba802415e8518b7469f6111cce499ba2cf66d35` | **Source audit completed. Phase A remains open for visual baseline.** |
 

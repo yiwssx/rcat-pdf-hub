@@ -16,6 +16,9 @@ async function openLab(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("article")).toHaveCount(4);
+  for (const id of ["A", "B", "C", "D"]) {
+    await expect(page.getByRole("article", { name: new RegExp(`^${id}\\s*Noto`) })).toHaveCount(1);
+  }
   expect(await page.evaluate(() => Array.from(document.fonts, face => face.status))).toEqual(Array(4).fill("loaded"));
   return html;
 }
@@ -106,7 +109,15 @@ for (const mode of ["normal", "double", "spacing", "fallback"]) {
   test(`reflows Thai marks, filenames and controls · ${mode}`, async ({ page }) => {
     await openLab(page);
     if (mode === "fallback") {
-      await page.addStyleTag({ content: ".lab, .lab article { font-family: var(--font-sans, 'Noto Sans Thai', 'Leelawadee UI', Tahoma, Arial, sans-serif); }" });
+      await page.addStyleTag({ content: `
+        .lab { font-family: "Noto Sans Thai", "Leelawadee UI", Tahoma, Arial, sans-serif; }
+        .lab article[data-family] { font-family: inherit; }` });
+      const family = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+      expect(family).toContain("Noto Sans Thai");
+      const families = await page.locator("article, article strong, article input, article a").evaluateAll(
+        nodes => [...new Set(nodes.map(node => getComputedStyle(node).fontFamily))],
+      );
+      expect(families).toEqual([family]);
     }
     if (mode === "double") await page.addStyleTag({ content: "html { font-size: 200% }" });
     if (mode === "spacing") await page.addStyleTag({ content: `
