@@ -4,6 +4,10 @@
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities);
 
+/* Exclude experimental markup from the production utility scan. */
+@source not "../tests/design-lab";
+@source not "../tests/e2e/design-baseline.spec.ts";
+
 @theme inline {
   --color-background: #f5f7fb;
   --color-foreground: #17233b;
