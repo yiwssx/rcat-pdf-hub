@@ -1,0 +1,107 @@
+/* Lazy by glyph use. Keep both OFL subsets in the web Docker build context. */
+@font-face {
+  font-family: "RCAT Merge Looped";
+  src: url("./merge-fonts/noto-sans-thai-looped-thai-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0E01-0E5B;
+}
+@font-face {
+  font-family: "RCAT Merge Looped";
+  src: url("./merge-fonts/noto-sans-thai-looped-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+
+.v3Main.mergeIntake {
+  font: 400 1.0625rem/1.65 "RCAT Merge Looped", "Noto Sans Thai", sans-serif;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+.mergeIntake .v3HomeTitle { margin-block: .5rem; flex-wrap: wrap; }
+.mergeIntake .v3HomeTitle h1,
+.mergeIntake .v3SectionHead h2,
+.mergeIntake .v3Dropzone strong {
+  font-size: 1.25rem;
+  line-height: 1.5;
+  letter-spacing: normal;
+  font-weight: 700;
+}
+.mergeIntake .v3HomeTitle h1 { font-size: 2rem; }
+.mergeIntake :is(.v3HomeTitle p, .v3Dropzone p, .v3RecentFile strong, .v3UploadError, .v3EmptyMini) {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  letter-spacing: normal;
+}
+.mergeIntake :is(.v3Kicker, small, .v3Journey li, .v3Journey p[role="status"]) {
+  font-size: .875rem;
+  letter-spacing: normal;
+}
+.mergeIntake :is(.v3Kicker, .v3RecentFile strong, .v3Journey li strong, .v3Journey li > span) { font-weight: 600; }
+.mergeIntake .v3Journey { margin-block: .625rem; padding: .5rem; }
+.mergeIntake .v3Journey ol { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.mergeIntake .v3Journey li > span { flex-basis: 1.875rem; width: 1.875rem; height: 1.875rem; }
+.mergeIntake .v3SectionHead { flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.mergeIntake :is(.v3Field, .v3Field input, .v3SectionHead > a, .v3TextLink, .v3UploadButton, button) {
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.65;
+  font-weight: 600;
+  letter-spacing: normal;
+  white-space: normal;
+  height: auto;
+}
+.mergeIntake :is(.v3Field input, .v3UploadButton, button) { min-height: max(44px, 2.75rem); }
+.mergeIntake .v3Field input { font-weight: 400; line-height: 1.7; }
+.mergeIntake .v3Dropzone input { width: 1px; height: 1px; }
+.mergeIntake .v3Dropzone label { padding: 1rem; }
+.mergeIntake .v3RecentCard { padding: .875rem; min-width: 0; }
+.mergeIntake .v3IntakeReview { margin-top: 1rem; }
+.mergeIntake .v3RecentList { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+.mergeIntake .v3RecentFile { grid-template-columns: auto minmax(0, 1fr); padding: .375rem; }
+.mergeIntake .v3RecentFile :is(strong, small) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.mergeIntake .v3RecentFile:has(:checked) { background: var(--v4-accent-pale); }
+.mergeIntake .v3RecentFile input { accent-color: var(--v4-accent); width: 1.25rem; height: 1.25rem; }
+
+.mergeIntake .v3IntakeReview .v3RecentFile {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  cursor: default;
+  border-bottom: 1px solid var(--v4-border);
+  border-radius: 0;
+}
+.mergeIntake .v3IntakeReview .v3RecentList { container-type: inline-size; }
+@container (width < 27rem) {
+  .mergeIntake .v3IntakeReview .v3RecentFile { grid-template-columns: auto minmax(0, 1fr); }
+  .mergeIntake .mergeActions { grid-column: 1 / -1; }
+}
+.mergeIntake .mergeActions {
+  display: flex;
+  gap: .375rem;
+  margin-inline-start: auto;
+  max-width: 100%;
+  scroll-margin-block: 80px calc(5rem + 90px + env(safe-area-inset-bottom));
+}
+.mergeIntake .mergeActions button {
+  flex: 1 1 2.75rem;
+  min-width: 44px;
+  padding: 0;
+  color: var(--v4-text);
+  border-color: var(--v4-border);
+}
+.mergeIntake .mergeActions svg { width: 1.25rem; height: 1.25rem; }
+.mergeIntake .mergeActions button:enabled:hover { color: var(--v4-accent); background: var(--v4-accent-pale); }
+.mergeIntake :is(button, input):focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
+
+@media (min-width: 1121px) {
+  .mergeIntake .v3StartGrid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+@media (max-width: 800px), (max-height: 740px) {
+  .v4Application .mergeIntake .v3IntakeReview.isReady { padding-bottom: calc(5rem + 90px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 480px) {
+  .mergeIntake .v3HomeTitle h1 { font-size: 1.5rem; }
+  .mergeIntake .v3RecentCard { padding: .5rem; }
+  .mergeIntake .v3RecentFile { padding: .25rem; }
+  .mergeIntake .v3IntakeReviewHead .v3IntakeNextAction { padding-inline: .5rem; }
+}

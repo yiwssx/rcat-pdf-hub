@@ -506,6 +506,159 @@ test("P7B.2 routed merge requires reviewed second input rather than picking a li
   await expect(page.getByRole("button", { name: /ตั้งค่าและดำเนินการ/ })).toBeDisabled();
 });
 
+const mergeFiles = ["รายงาน", "สรุปผล", "ภาคผนวก"].map((prefix, index) => ({
+  ...initialFile,
+  id: `file-pdf-${index + 1}`,
+  original_name: `${prefix}_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf`,
+}));
+
+async function selectMergeFiles(page: Page) {
+  await page.route("**/api/v1/files?limit=200&offset=0", route => route.fulfill({ json: mergeFiles }));
+  await page.goto("/tools/merge-pdf");
+  const next = page.getByRole("button", { name: /ตั้งค่าและดำเนินการ/ });
+  await expect(next).toBeDisabled();
+  for (const [index, file] of mergeFiles.entries()) {
+    const option = page.getByRole("checkbox", { name: file.original_name });
+    await option.check();
+    await expect(option).toBeChecked();
+    if (index === 0) await expect(next).toBeDisabled();
+  }
+  await expect(next).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  return next;
+}
+
+async function checkMergeLayout(page: Page, width: number, scale: number) {
+  const next = page.locator(".v3IntakeNextAction");
+  const rows = page.locator(".v3IntakeReview .v3RecentFile");
+  await expect(rows).toHaveCount(3);
+  const context = `${width}px at ${scale * 100}%`;
+  const issues = await rows.evaluateAll(items => {
+    const errors: string[] = [];
+    for (const item of items) {
+      const row = item.getBoundingClientRect();
+      const actions = Array.from(item.querySelectorAll("button"), b => b.getBoundingClientRect());
+      if (actions.length !== 3 || actions.some(b => Math.abs(b.top - actions[0].top) > 1)) errors.push("split actions");
+      if (actions.some((b, i) => b.width < 44 || b.height < 44 || b.left < row.left || b.right > row.right ||
+          b.top < row.top || b.bottom > row.bottom || (i > 0 && b.left < actions[i - 1].right))) errors.push("action bounds");
+    }
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) errors.push("document overflow");
+    for (const el of document.querySelectorAll<HTMLElement>("#workspace .v3RecentFile strong, .v3IntakeNextAction")) {
+      if (!el.clientWidth || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) errors.push("clipped " + el.tagName);
+    }
+    return errors;
+  });
+  expect(issues, context).toEqual([]);
+  await expect(page.locator("#workspace")).toHaveCSS("font-size", `${17 * scale}px`);
+  await expect(page.locator("#workspace h1")).toHaveCSS("font-size", `${(width <= 480 ? 24 : 32) * scale}px`);
+  await expect(next).toHaveCSS("font-size", `${16 * scale}px`);
+  await expect(page.locator(".v3RecentFile small").first()).toHaveCSS("font-size", `${14 * scale}px`);
+  await expect(rows.first().locator("strong")).toHaveCSS("letter-spacing", "normal");
+  await next.focus();
+  for (let step = 0; step < 7; step++) {
+    await page.keyboard.press("Tab");
+    const reachable = await page.evaluate(() => {
+      const active = document.activeElement;
+      if (!active?.matches(".v3IntakeReview button[data-action]:focus-visible")) return false;
+      const rect = active.getBoundingClientRect();
+      return [rect.top + 4, rect.bottom - 4].every(y =>
+        document.elementFromPoint(rect.left + rect.width / 2, y)?.closest("button") === active);
+    });
+    expect(reachable, `${context}, Tab ${step + 1}`).toBe(true);
+  }
+}
+
+async function mockMergeResult(page: Page, fileIds: string[]) {
+  const job = {
+    id: "job-merge-review", operation: "merge", status: "queued", progress: 0,
+    input_file_ids: fileIds, output_file_id: null, params: {}, error: null, requested_by: "web-console:smoke-test",
+  };
+  await page.route("**/api/v1/pdf/merge", route => route.fulfill({ json: job }));
+  await page.route("**/api/v1/jobs/job-merge-review", route => route.fulfill({
+    json: { ...job, status: "completed", progress: 100, output_file_id: "file-output-1" },
+  }));
+  await page.route("**/api/v1/files/file-output-1", route => route.fulfill({
+    json: { ...initialFile, id: "file-output-1", original_name: "merged.pdf" },
+  }));
+}
+
+for (const width of [1366, 320, 390, 768, 1024, 1440, 1649]) {
+  for (const scale of [1, 2]) {
+    test(`UI-C1 Merge PDF layout, keyboard order and mock download at ${width}px / ${scale * 100}%`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 1366 ? 768 : 844 });
+      const fileIds = ["file-pdf-2", "file-pdf-1"];
+      await mockMergeResult(page, fileIds);
+      const next = await selectMergeFiles(page);
+      await page.evaluate(value => { document.documentElement.style.fontSize = `${value * 100}%`; }, scale);
+      await checkMergeLayout(page, width, scale);
+      const [first, second, third] = mergeFiles.map(file => file.original_name);
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const names = page.locator(".v3IntakeReview strong");
+      await expect(names).toHaveText([first, second, third]);
+      await expect(button(`เลื่อน ${first} ขึ้น`)).toBeDisabled();
+      await expect(button(`เลื่อน ${third} ลง`)).toBeDisabled();
+      await next.focus();
+      await page.keyboard.press("Tab");
+      await expect(button(`เลื่อน ${first} ลง`)).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(names).toHaveText([second, first, third]);
+      await expect(button(`เลื่อน ${first} ลง`)).toBeFocused();
+      await button(`เลื่อน ${first} ขึ้น`).press("Enter");
+      await expect(button(`เลื่อน ${first} ลง`)).toBeFocused();
+      await button(`เลื่อน ${second} ขึ้น`).press("Enter");
+      await expect(button(`เลื่อน ${second} ลง`)).toBeFocused();
+      await button(`นำ ${third} ออก`).press("Space");
+      await expect(button(`นำ ${first} ออก`)).toBeFocused();
+      await expect(page.getByRole("checkbox", { name: third })).not.toBeChecked();
+      await expect(names).toHaveText([second, first]);
+      await next.press("Enter");
+      await expect(page.locator(".mergeIntake")).toHaveCount(0);
+      const request = page.waitForRequest("**/api/v1/pdf/merge");
+      await page.getByRole("button", { name: /รวม PDF 2 ไฟล์/ }).click();
+      const post = await request;
+      expect(post.method()).toBe("POST");
+      expect(post.postDataJSON()).toEqual({ file_ids: fileIds });
+      await page.getByRole("link", { name: /ดูผลลัพธ์และดาวน์โหลด/ }).click();
+      const download = page.waitForEvent("download");
+      await button("ดาวน์โหลดผลลัพธ์").click();
+      expect((await download).suggestedFilename()).toBe("merged.pdf");
+    });
+  }
+}
+
+test("UI-C1 only Merge intake requests the two local Looped subsets", async ({ page }) => {
+  const fonts: string[] = [];
+  page.on("request", request => {
+    if (request.resourceType() === "font") fonts.push(request.url());
+  });
+  for (const path of ["/", "/files", "/jobs", "/admin", "/admin/login", "/tools/compress", "/tools/images-to-pdf"]) {
+    await page.goto(path);
+    await page.locator("main").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator(".mergeIntake")).toHaveCount(0);
+    expect(fonts, path).toEqual([]);
+  }
+  await selectMergeFiles(page);
+  expect(fonts).toHaveLength(2);
+  for (const font of fonts) expect(new URL(font).origin).toBe(new URL(page.url()).origin);
+  expect(await page.evaluate(() => Array.from(document.fonts)
+    .filter(font => font.family.includes("RCAT Merge Looped") && font.status === "loaded").length)).toBe(2);
+});
+
+test("UI-C1 blocked fonts leave a usable mobile fallback", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.route("**/*.woff2", route => route.abort());
+  const next = await selectMergeFiles(page);
+  expect(await page.evaluate(() => Array.from(document.fonts)
+    .filter(font => font.family.includes("RCAT Merge Looped") && font.status === "error").length)).toBe(2);
+  expect(await page.locator(".v3RecentFile strong").evaluateAll(elements =>
+    elements.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1))).toBe(true);
+  await page.getByRole("button", { name: `นำ ${mergeFiles[1].original_name} ออก` }).click();
+  await next.click();
+  await expect(page.locator(".v3MergeList")).toContainText(mergeFiles[2].original_name);
+});
+
 test("P7A.2 validates kind and count, reviews exact ordered merge inputs", async ({ page }) => {
   const secondPdf = { ...initialFile, id: "file-pdf-2", original_name: "second.pdf" };
   const image = { ...initialFile, id: "file-image-1", original_name: "scan.png", content_type: "image/png" };

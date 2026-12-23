@@ -3,7 +3,7 @@
 Date started: **2026-10-19**  
 Historical Candy baseline: `main` `5ba802415e8518b7469f6111cce499ba2cf66d35`\
 Audit: [Phase A static audit](../audits/candy-ui-phase-a-2026-10-19.md)  
-Status: **Phase 0 reconciliation and Phase 1 experiment · owner review pending**
+Status: **Typography B · Merge intake trial only · owner visual review pending**
 
 ## Objective / guardrails
 
@@ -29,7 +29,7 @@ This is the continuation of Candy UI, and the only tracker for V1. The current V
 | UI-A3 | Review screenshots, approve before/after criteria, severity and baseline with project owner | **PENDING** | A2 | signed-off baseline; exceptions recorded; Phase A closed |
 | UI-B1 | Define shared presentation foundation (typography, spacing, surfaces, control scale, responsive breakpoints) | **EXPERIMENT ONLY** | A3 | inspected computed style/token table; no regressions at screenshot widths |
 | UI-B2 | Consolidate redundant CSS overrides in limited scope, no blanket restyle | **TODO** | B1 | visual snapshots reviewed; Playwright, accessibility, CodeQL and build |
-| UI-C1 | Fix selected-file row/grid and keyboard-friendly icon controls shared by one/multiple-file intakes | **TODO / P0** | B1 | one and multiple files, reorder/remove one-row alignment at desktop/mobile |
+| UI-C1 | Fix selected-file row/grid and keyboard-friendly icon controls shared by one/multiple-file intakes | **MERGE TRIAL / P0** | B1 | Other tools pending. Verify one and multiple files, reorder/remove one-row alignment at desktop/mobile |
 | UI-C2 | Balance upload/library layout and concise review CTA across 13 tools | **TODO / P1** | C1 | 13 routes with 0/1/2/many inputs; CTA visible at 1366×768 and 390×844 |
 | UI-C3 | Align ToolWorkspace configuration/preview with intake and step indicator | **TODO** | C2 | all tool variants, input review/submit/preview, no payload/API change |
 | UI-D1 | Unify Workspace / My Files / file-detail presentation and copy | **TODO** | B2 | empty/search/pagination/upload/error screens at seven widths and relevant boundaries |
@@ -71,16 +71,49 @@ Critical assertions:
 - Visual baselines are reviewed with deterministic font, content and browser settings; avoid brittle global pixel perfection thresholds.
 - Job result/download remains owner-scoped and respects file expiry. Admin negative-permission states retain existing guarantees.
 
+## PR #448 · Merge PDF intake trial
+
+The owner authorized typography B, the selected-file action fix and CI on `feature/unified-design-system-v1`. The scope ends before configuration. No flag, API, permissions, data policy, shared font, deployment or merge change. The source before this trial is [1ab701e](https://github.com/yiwssx/rcat-pdf-hub/commit/1ab701ee28839ab0ac5f9a8c96e34f5a79817f5d). Its [Lean CI](https://github.com/yiwssx/rcat-pdf-hub/actions/runs/51002863163) is historical. Use [PR checks](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks) for the current head.
+
+### UI-C1 · Chromium 151 · synthetic operator
+
+The original three-column grid received four children. The failing 1366px test found split actions, undersized targets and clipped names. Merge now has one labelled group of three shadcn buttons with Lucide icons per file. The whole group wraps below the name in a narrow container. Keyboard focus follows the moved file, switches arrows at boundaries and moves to the adjacent remove action or search after removal. Tab checks include hit testing above the fixed CTA.
+
+| Built route with the same three Thai/English filenames | Before | After | Up / down / remove size after |
+| --- | --- | --- | --- |
+| 1366 × 768 | [Before](../audits/unified-v1/merge-pdf/before-1366-1x.png) | [After](../audits/unified-v1/merge-pdf/after-1366-1x.png) | 44 × 44 each, same line as name |
+| 390 × 844 | [Before](../audits/unified-v1/merge-pdf/before-390-1x.png) | [After](../audits/unified-v1/merge-pdf/after-390-1x.png) | 44 × 44 each, grouped below name |
+| 390 × 844, 200% root | [Before](../audits/unified-v1/merge-pdf/before-390-2x.png) | [After](../audits/unified-v1/merge-pdf/after-390-2x.png) | 88 × 88 each |
+| 320 × 844, 200% root | [Before](../audits/unified-v1/merge-pdf/before-320-2x.png) | [After](../audits/unified-v1/merge-pdf/after-320-2x.png) | 72 × 88 each |
+
+[Before observations](../audits/unified-v1/merge-pdf/before.json) and [after observations](../audits/unified-v1/merge-pdf/after.json) include computed family, size, line height, weight, tracking, actual CDP faces and row-relative x/y/width/height in CSS pixels. At 1366 the previous arrow tops were 7 and remove was 49.34. All three now start at 6. Noto Sans Thai Looped renders the selected names. At 100%, body and filename are 17/28.05px (400/600), controls 16px, metadata 14px, heading 32px or 24px at 480 and below (700). Normal tracking. Long names increase vertical scrolling. At 200% a complete row can exceed the usable viewport height.
+
+### Transfer and regression gates
+
+Three independent cold contexts each followed by a warm navigation at 1366 × 768, real standalone build on loopback, HTTP mock API with browser caching enabled. Resource Timing totals exclude the navigation document. The font tuples are file, transferSize and encodedBodySize in bytes. Median LCP and sum of layout shifts without recent input were observed through 900ms after file readiness and font settlement. These short lab samples vary with host load and cannot establish field performance.
+
+| Variant | Total resource transfer cold / warm | Font transfer cold / warm | CLS proxy cold / warm | LCP ms cold / warm |
+| --- | --- | --- | --- | --- |
+| Before | 234,321 / 3,687 | 0 / 0 | .00376 / .00376 | 516 / 616 |
+| B | 292,762 / 3,687 | 56,336 / 0 | .00400 / .00230 | 672 / 252 |
+
+Cold transfer increased 58,441 bytes. The OFL subsets are byte-identical copies of the [lab sources](../audits/unified-v1/fonts/) inside the web Docker context (29,600 Thai + 26,136 Latin). Only `.mergeIntake` requests them, with swap and a local sans fallback. The smoke suite checks both requests on Merge, blocked WOFF2 at 320 and zero font requests on /, /files, /jobs, /admin, /admin/login, /tools/compress and /tools/images-to-pdf. Existing V3/V4 ceilings cover / and /files. There is no equivalent checked-in ceiling for Merge.
+
+Run `npm ci`, `npm run typecheck`, `npm run build` and `CI=1 PDFHUB_E2E_SERVER_MODE=production npm run test:e2e` under apps/web. The existing smoke file tests 320/390/768/1024/1366/1440/1649 at 100% and 200% root size, enabled/disabled states, focus, grouping, overflow, reorder, removal, exact POST body (file-pdf-2 then file-pdf-1), mocked job and merged.pdf download. Repo routing, release policy and 74 policy tests passed locally. See PR checks for the exact revision and full suite results. Real PDF processing, device/AT, visual approval, system rollout and production remain open.
+
+Rollback through review by reverting only the Merge trial commit on top of 1ab701e, including scoped assets, styles, intake, tests and evidence. Rebuild and rerun the existing gates. No data migration, feature flag or host action is involved.
+
 ## Activity log
 
 | Date | Scope | Evidence | Outcome |
 | --- | --- | --- | --- |
+| 2026-12-23 | UI-B1 / UI-C1 | [Merge trial](#pr-448--merge-pdf-intake-trial) · [checks](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks) | Scoped trial and CI only. Await visual review. |
 | 2026-12-21 | V1 Phase 0/1 | [Draft #448 checks](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks), [Local results](../audits/unified-v1/README.md), [geometry](../audits/unified-v1/row-390.png) | Multi-input wrap reproduced. Candidate B recommended for review. A3, production equivalence and deployment remain open. |
 | 2026-10-19 | A2 deterministic screenshot gallery | PR #168 merge `9890d3f004ff276ccce4da267bfa50f7653c0bc2`; Web CI #39232638160 PASS; CodeQL, Dependency Review PASS; `candy-ui-baseline` 42 PNG + HTML, downloaded and inspected representative operator/mobile/Admin images | **A2 DONE for synthetic screenshots; A3 operator sign-off and production verification PENDING** |
 | 2026-10-19 | A1 baseline source audit and existing Skills inspection | `docs/audits/candy-ui-phase-a-2026-10-19.md`; source `5ba802415e8518b7469f6111cce499ba2cf66d35` | **Source audit completed. Phase A remains open for visual baseline.** |
 
 ## Handoff to next work period
 
-1. Review the [desktop](../audits/unified-v1/comparison-1366.png) and [mobile](../audits/unified-v1/comparison-390.png) trials, ADR and historical A3 gaps. Record the owner's decision and any exceptions here.
-2. Before shipping fonts prove transfer, fallback and layout stability within existing budgets. Retain the 17px body floor. Recheck the semver advisory after the separate dependency update.
-3. Require explicit implementation authority for Phase 2. UI-C1 remains the first controlled intake fix after foundation approval. Merge and deployment are separate decisions.
+1. Review the Merge intake captures, exact-head checks and cold transfer delta. Record the owner’s decision and any A3 exceptions here.
+2. Keep wider UI-C1 work, Phase 2 and global font changes pending explicit authority. Recheck the semver advisory with the separate dependency change.
+3. Merge, deployment and runtime acceptance remain separate decisions.

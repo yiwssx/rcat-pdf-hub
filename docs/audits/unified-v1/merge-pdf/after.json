@@ -1,0 +1,576 @@
+{
+  "browser": "151.0.7922.34",
+  "variant": "after",
+  "loads": [
+    {
+      "kind": "cold",
+      "cls": 0.004000507839651799,
+      "lcp": 800,
+      "fonts": [
+        [
+          "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
+          29900,
+          29600
+        ],
+        [
+          "noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2",
+          26436,
+          26136
+        ]
+      ],
+      "resourceTransfer": 292762
+    },
+    {
+      "kind": "warm",
+      "cls": 0.002300182680005082,
+      "lcp": 232,
+      "fonts": [
+        [
+          "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
+          0,
+          29600
+        ],
+        [
+          "noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2",
+          0,
+          26136
+        ]
+      ],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.004000507839651799,
+      "lcp": 432,
+      "fonts": [
+        [
+          "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
+          29900,
+          29600
+        ],
+        [
+          "noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2",
+          26436,
+          26136
+        ]
+      ],
+      "resourceTransfer": 292762
+    },
+    {
+      "kind": "warm",
+      "cls": 0.002300182680005082,
+      "lcp": 388,
+      "fonts": [
+        [
+          "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
+          0,
+          29600
+        ],
+        [
+          "noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2",
+          0,
+          26136
+        ]
+      ],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.004000507839651799,
+      "lcp": 672,
+      "fonts": [
+        [
+          "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
+          29900,
+          29600
+        ],
+        [
+          "noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2",
+          26436,
+          26136
+        ]
+      ],
+      "resourceTransfer": 292762
+    },
+    {
+      "kind": "warm",
+      "cls": 0.002300182680005082,
+      "lcp": 252,
+      "fonts": [
+        [
+          "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
+          0,
+          29600
+        ],
+        [
+          "noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2",
+          0,
+          26136
+        ]
+      ],
+      "resourceTransfer": 3687
+    }
+  ],
+  "screens": [
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "17px",
+            "28.05px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "32px",
+            "48px",
+            "700",
+            "normal"
+          ],
+          ".v3RecentFile small": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "14px",
+            "23.1px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "16px",
+            "26.4px",
+            "600",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "17px",
+            "28.05px",
+            "600",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              848.0625,
+              6,
+              44,
+              44
+            ],
+            [
+              898.0625,
+              6,
+              44,
+              44
+            ],
+            [
+              948.0625,
+              6,
+              44,
+              44
+            ]
+          ],
+          [
+            [
+              848.0625,
+              6,
+              44,
+              44
+            ],
+            [
+              898.0625,
+              6,
+              44,
+              44
+            ],
+            [
+              948.0625,
+              6,
+              44,
+              44
+            ]
+          ],
+          [
+            [
+              848.0625,
+              6,
+              44,
+              44
+            ],
+            [
+              898.0625,
+              6,
+              44,
+              44
+            ],
+            [
+              948.0625,
+              6,
+              44,
+              44
+            ]
+          ]
+        ],
+        "width": 1366,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ]
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "17px",
+            "28.05px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "24px",
+            "36px",
+            "700",
+            "normal"
+          ],
+          ".v3RecentFile small": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "14px",
+            "23.1px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "16px",
+            "26.4px",
+            "600",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "17px",
+            "28.05px",
+            "600",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              194,
+              98.140625,
+              44,
+              44
+            ],
+            [
+              244,
+              98.140625,
+              44,
+              44
+            ],
+            [
+              294,
+              98.140625,
+              44,
+              44
+            ]
+          ],
+          [
+            [
+              194,
+              98.140625,
+              44,
+              44
+            ],
+            [
+              244,
+              98.140625,
+              44,
+              44
+            ],
+            [
+              294,
+              98.140625,
+              44,
+              44
+            ]
+          ],
+          [
+            [
+              194,
+              126.1875,
+              44,
+              44
+            ],
+            [
+              244,
+              126.1875,
+              44,
+              44
+            ],
+            [
+              294,
+              126.1875,
+              44,
+              44
+            ]
+          ]
+        ],
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ]
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "34px",
+            "56.1px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "48px",
+            "72px",
+            "700",
+            "normal"
+          ],
+          ".v3RecentFile small": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "28px",
+            "46.2px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "32px",
+            "52.8px",
+            "600",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "34px",
+            "56.1px",
+            "600",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              30,
+              466.75,
+              88,
+              88
+            ],
+            [
+              130,
+              466.75,
+              88,
+              88
+            ],
+            [
+              230,
+              466.75,
+              88,
+              88
+            ]
+          ],
+          [
+            [
+              30,
+              466.75,
+              88,
+              88
+            ],
+            [
+              130,
+              466.75,
+              88,
+              88
+            ],
+            [
+              230,
+              466.75,
+              88,
+              88
+            ]
+          ],
+          [
+            [
+              30,
+              522.84375,
+              88,
+              88
+            ],
+            [
+              130,
+              522.84375,
+              88,
+              88
+            ],
+            [
+              230,
+              522.84375,
+              88,
+              88
+            ]
+          ]
+        ],
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ]
+      }
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "34px",
+            "56.1px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "48px",
+            "72px",
+            "700",
+            "normal"
+          ],
+          ".v3RecentFile small": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "28px",
+            "46.2px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "32px",
+            "52.8px",
+            "600",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif",
+            "34px",
+            "56.1px",
+            "600",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              8,
+              522.84375,
+              72,
+              88
+            ],
+            [
+              92,
+              522.84375,
+              72,
+              88
+            ],
+            [
+              176,
+              522.84375,
+              72,
+              88
+            ]
+          ],
+          [
+            [
+              8,
+              522.84375,
+              72,
+              88
+            ],
+            [
+              92,
+              522.84375,
+              72,
+              88
+            ],
+            [
+              176,
+              522.84375,
+              72,
+              88
+            ]
+          ],
+          [
+            [
+              8,
+              522.84375,
+              72,
+              88
+            ],
+            [
+              92,
+              522.84375,
+              72,
+              88
+            ],
+            [
+              176,
+              522.84375,
+              72,
+              88
+            ]
+          ]
+        ],
+        "width": 320,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ]
+      }
+    }
+  ]
+}
