@@ -1,4 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
+import { createJiti } from "jiti";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { authConfigFixture, emptyLibraryPage, integrationStatusFixture, operatorIdentityFixture } from "./api-fixtures";
@@ -109,6 +110,24 @@ async function automatedAccessibilityFindings(page: Page): Promise<Accessibility
 
 test.beforeEach(async ({ page }) => {
   await installWorkspaceMocks(page);
+});
+
+test("UI-B2 scoped shadcn sizes resolve under the built cascade", async ({ page }) => {
+  // Use the deployed stylesheet URLs and a static React tree, without app hydration.
+  const load = createJiti(__filename, { jsx: true, alias: { "@": process.cwd() } });
+  const { foundationSample } = load("../design-lab/foundation.tsx") as typeof import("../design-lab/foundation");
+  await page.goto("/admin/login");
+  const links = await page.locator('link[rel="stylesheet"]').evaluateAll(nodes => nodes.map(n => n.outerHTML).join(""));
+  await page.setContent(`<!doctype html><html lang="th"><head>${links}</head><body>${foundationSample()}</body></html>`);
+  await page.evaluate(() => document.fonts.ready);
+  const sizes = await page.locator("main :is(button,input,a)").evaluateAll(elements => elements.map(element => {
+    const style = getComputedStyle(element);
+    return [style.fontSize, style.fontWeight, style.height];
+  }));
+  expect(sizes).toEqual([
+    ["16px", "400", "48px"], ["16px", "600", "44px"], ["16px", "600", "48px"],
+    ["16px", "600", "48px"], ["16px", "600", "52px"], ["16px", "600", "44px"],
+  ]);
 });
 
 test("shows the RCAT PDF Hub emblem as the shared brand icon", async ({ page }) => {

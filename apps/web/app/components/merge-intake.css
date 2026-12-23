@@ -1,22 +1,6 @@
-/* Lazy by glyph use. Keep both OFL subsets in the web Docker build context. */
-@font-face {
-  font-family: "RCAT Merge Looped";
-  src: url("./merge-fonts/noto-sans-thai-looped-thai-wght-normal.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-  unicode-range: U+0E01-0E5B;
-}
-@font-face {
-  font-family: "RCAT Merge Looped";
-  src: url("./merge-fonts/noto-sans-thai-looped-latin-wght-normal.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+2000-206F;
-}
-
 .v3Main.mergeIntake {
   --merge-cta-clearance: calc(5rem + 90px + env(safe-area-inset-bottom));
-  font: 400 1.0625rem/1.65 "RCAT Merge Looped", "Noto Sans Thai", sans-serif;
+  font: 400 1.0625rem/1.65 "RCAT Looped", "Noto Sans Thai", sans-serif;
   letter-spacing: normal;
   overflow-wrap: anywhere;
 }

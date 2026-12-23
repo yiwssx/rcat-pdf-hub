@@ -655,7 +655,7 @@ test("UI-C1 only Merge intake requests the two local Looped subsets", async ({ p
   expect(fonts).toHaveLength(2);
   for (const font of fonts) expect(new URL(font).origin).toBe(new URL(page.url()).origin);
   expect(await page.evaluate(() => Array.from(document.fonts)
-    .filter(font => font.family.includes("RCAT Merge Looped") && font.status === "loaded").length)).toBe(2);
+    .filter(font => font.family.includes("RCAT Looped") && font.status === "loaded").length)).toBe(2);
 });
 
 test("UI-C1 blocked fonts leave a usable mobile fallback", async ({ page }) => {
@@ -663,7 +663,7 @@ test("UI-C1 blocked fonts leave a usable mobile fallback", async ({ page }) => {
   await page.route("**/*.woff2", route => route.abort());
   const next = await selectMergeFiles(page);
   expect(await page.evaluate(() => Array.from(document.fonts)
-    .filter(font => font.family.includes("RCAT Merge Looped") && font.status === "error").length)).toBe(2);
+    .filter(font => font.family.includes("RCAT Looped") && font.status === "error").length)).toBe(2);
   expect(await page.locator(".v3RecentFile strong").evaluateAll(elements =>
     elements.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1))).toBe(true);
   await page.getByRole("button", { name: `นำ ${mergeFiles[1].original_name} ออก` }).click();
