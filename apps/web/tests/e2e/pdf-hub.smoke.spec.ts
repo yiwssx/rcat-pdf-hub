@@ -564,6 +564,13 @@ async function checkMergeLayout(page: Page, width: number, scale: number) {
   await expect(next).toHaveCSS("font-size", `${16 * scale}px`);
   await expect(page.locator(".v3RecentFile small").first()).toHaveCSS("font-size", `${14 * scale}px`);
   await expect(rows.first().locator("strong")).toHaveCSS("letter-spacing", "normal");
+  const search = page.getByRole("searchbox");
+  await expect(search).toHaveCSS("height", `${48 * scale}px`);
+  await expect(search).toHaveCSS("font-size", `${16 * scale}px`);
+  await expect(search).toHaveCSS("font-weight", "400");
+  await expect(search).toHaveCSS("line-height", `${27.2 * scale}px`);
+  await expect(next).toHaveCSS("font-weight", "600");
+  await expect(rows.first().locator("button svg").first()).toHaveCSS("width", `${20 * scale}px`);
   await next.focus();
   for (let step = 0; step < 7; step++) {
     await page.keyboard.press("Tab");
@@ -648,7 +655,7 @@ test("UI-C1 only Merge intake requests the two local Looped subsets", async ({ p
     await page.goto(path);
     await page.locator("main").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
-    await expect(page.locator(".mergeIntake")).toHaveCount(0);
+    await expect(page.locator(".mergeIntake, [data-rcat-ui]")).toHaveCount(0);
     expect(fonts, path).toEqual([]);
   }
   await selectMergeFiles(page);

@@ -85,7 +85,12 @@ export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, on
   }
 
   return (
-    <main className={isMerge ? "v3Main mergeIntake" : "v3Main"} id="workspace" onFocus={isMerge ? revealMergeControl : undefined}>
+    <main
+      className={isMerge ? "v3Main mergeIntake" : "v3Main"}
+      id="workspace"
+      data-rcat-ui={isMerge ? "v1" : undefined}
+      onFocus={isMerge ? revealMergeControl : undefined}
+    >
       <section className="v3HomeTitle">
         <div>
           <span className="v3Kicker">ขั้นตอนที่ 1 · เลือกไฟล์</span>
