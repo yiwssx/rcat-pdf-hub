@@ -512,15 +512,24 @@ const mergeFiles = ["รายงาน", "สรุปผล", "ภาคผน
   original_name: `${prefix}_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf`,
 }));
 
-async function selectMergeFiles(page: Page) {
+async function selectMergeFiles(page: Page, scale = 1) {
   await page.route("**/api/v1/files?limit=200&offset=0", route => route.fulfill({ json: mergeFiles }));
   await page.goto("/tools/merge-pdf");
   const next = page.getByRole("button", { name: /ตั้งค่าและดำเนินการ/ });
   await expect(next).toBeDisabled();
+  await page.evaluate(value => { document.documentElement.style.fontSize = `${value * 100}%`; }, scale);
+  await page.getByRole("searchbox").focus();
   for (const [index, file] of mergeFiles.entries()) {
     const option = page.getByRole("checkbox", { name: file.original_name });
-    await option.check();
+    await page.keyboard.press("Tab");
+    await expect(option).toBeFocused();
+    await page.keyboard.press("Space");
     await expect(option).toBeChecked();
+    expect(await option.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return [rect.top + 1, rect.bottom - 1].every(y =>
+        document.elementFromPoint(rect.left + rect.width / 2, y) === el);
+    }), `checkbox ${index + 1} must be visible above the ready CTA`).toBe(true);
     if (index === 0) await expect(next).toBeDisabled();
   }
   await expect(next).toBeEnabled();
@@ -592,8 +601,7 @@ for (const [width, height] of mergeViewports) {
       await page.setViewportSize({ width, height });
       const fileIds = ["file-pdf-2", "file-pdf-1"];
       await mockMergeResult(page, fileIds);
-      const next = await selectMergeFiles(page);
-      await page.evaluate(value => { document.documentElement.style.fontSize = `${value * 100}%`; }, scale);
+      const next = await selectMergeFiles(page, scale);
       await expect(next).toBeInViewport({ ratio: 1 });
       await checkMergeLayout(page, width, scale);
       const [first, second, third] = mergeFiles.map(file => file.original_name);

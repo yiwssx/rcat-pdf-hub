@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type FocusEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import "./merge-intake.css";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,14 @@ type Props = {
   onUpload: (files: FileList | null) => void;
   onContinue: (ids: string[]) => void;
 };
+
+// The ready CTA can cover controls that the browser considers in view.
+function revealMergeControl(event: FocusEvent<HTMLElement>) {
+  const target = event.target;
+  if (target.matches(".v3RecentFile :focus-visible")) {
+    target.scrollIntoView({ block: "nearest" });
+  }
+}
 
 export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, onChange, onUpload, onContinue }: Props) {
   const [search, setSearch] = useState("");
@@ -77,7 +85,7 @@ export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, on
   }
 
   return (
-    <main className={isMerge ? "v3Main mergeIntake" : "v3Main"} id="workspace">
+    <main className={isMerge ? "v3Main mergeIntake" : "v3Main"} id="workspace" onFocus={isMerge ? revealMergeControl : undefined}>
       <section className="v3HomeTitle">
         <div>
           <span className="v3Kicker">ขั้นตอนที่ 1 · เลือกไฟล์</span>
@@ -131,11 +139,7 @@ export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, on
             <div className="v3RecentFile" key={file.id}>
               <span>{i + 1}</span><span><strong>{file.original_name}</strong></span>
               {isMerge ? (
-                <span className="mergeActions" role="group" aria-label={file.original_name}
-                  onFocus={(event) => {
-                    // Account for the fixed mobile CTA when tabbing into a partially visible row.
-                    if (event.target.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest" });
-                  }}>
+                <span className="mergeActions" role="group" aria-label={file.original_name}>
                   <Button type="button" size="icon" variant="outline" data-action="up"
                     aria-label={`เลื่อน ${file.original_name} ขึ้น`} disabled={i === 0} onClick={() => reorder(file.id, -1)}>
                     <ArrowUp aria-hidden="true" />

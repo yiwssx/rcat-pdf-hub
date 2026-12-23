@@ -5,7 +5,7 @@
     {
       "kind": "cold",
       "cls": 0.004000507839651799,
-      "lcp": 436,
+      "lcp": 792,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -18,12 +18,12 @@
           26136
         ]
       ],
-      "resourceTransfer": 292906
+      "resourceTransfer": 292937
     },
     {
       "kind": "warm",
       "cls": 0.002300182680005082,
-      "lcp": 248,
+      "lcp": 468,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -41,7 +41,7 @@
     {
       "kind": "cold",
       "cls": 0.004000507839651799,
-      "lcp": 712,
+      "lcp": 720,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -54,12 +54,12 @@
           26136
         ]
       ],
-      "resourceTransfer": 292906
+      "resourceTransfer": 292937
     },
     {
       "kind": "warm",
       "cls": 0.002300182680005082,
-      "lcp": 224,
+      "lcp": 492,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -76,8 +76,8 @@
     },
     {
       "kind": "cold",
-      "cls": 0.0025573074614285633,
-      "lcp": 556,
+      "cls": 0.004000507839651799,
+      "lcp": 584,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -90,12 +90,12 @@
           26136
         ]
       ],
-      "resourceTransfer": 292906
+      "resourceTransfer": 292937
     },
     {
       "kind": "warm",
       "cls": 0.002300182680005082,
-      "lcp": 392,
+      "lcp": 452,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",

@@ -77,7 +77,7 @@ The owner authorized typography B, the selected-file action fix and CI on `featu
 
 ### UI-C1 · Chromium 151 · synthetic operator
 
-The original three-column grid received four children. The failing 1366px test found split actions, undersized targets and clipped names. Merge now has one labelled group of three shadcn buttons with Lucide icons per file. The whole group wraps below the name in a narrow container. Keyboard focus follows the moved file, switches arrows at boundaries and moves to the adjacent remove action or search after removal. The ready summary stays visible on desktop until it reaches its normal position. Tab checks include hit testing above the fixed mobile CTA. The smoke test verifies the full CTA is in view at all 14 combinations.
+The original three-column grid received four children. The failing 1366px test found split actions, undersized targets and clipped names. Merge now has one labelled group of three shadcn buttons with Lucide icons per file. The whole group wraps below the name in a narrow container. Keyboard focus follows the moved file, switches arrows at boundaries and moves to the adjacent remove action or search after removal. The ready summary stays visible on desktop until it reaches its normal position. Tab and Space select all three files with hit testing at the top and bottom of each checkbox and each enabled review action. This covers the third checkbox previously obscured by the ready summary at 1366 and 390. The smoke test verifies the full CTA is in view at all 14 combinations.
 
 | Built route with the same three Thai/English filenames | Before | After | Up / down / remove size after |
 | --- | --- | --- | --- |
@@ -95,9 +95,9 @@ Three independent cold contexts each followed by a warm navigation at 1366 × 76
 | Variant | Total resource transfer cold / warm | Font transfer cold / warm | CLS proxy cold / warm | LCP ms cold / warm |
 | --- | --- | --- | --- | --- |
 | Before | 234,321 / 3,687 | 0 / 0 | .00376 / .00376 | 516 / 616 |
-| B | 292,906 / 3,687 | 56,336 / 0 | 0.00400 / 0.00230 | 556 / 248 |
+| B | 292,937 / 3,687 | 56,336 / 0 | 0.00400 / 0.00230 | 720 / 468 |
 
-Cold transfer increased 58,585 bytes. The OFL subsets are byte-identical copies of the [lab sources](../audits/unified-v1/fonts/) inside the web Docker context (29,600 Thai + 26,136 Latin). Only `.mergeIntake` requests them, with swap and a local sans fallback. The smoke suite checks both requests on Merge, blocked WOFF2 at 320 and zero font requests on /, /files, /jobs, /admin, /admin/login, /tools/compress and /tools/images-to-pdf. Existing V3/V4 ceilings cover / and /files. There is no equivalent checked-in ceiling for Merge.
+Cold transfer increased 58,616 bytes. The OFL subsets are byte-identical copies of the [lab sources](../audits/unified-v1/fonts/) inside the web Docker context (29,600 Thai + 26,136 Latin). Only `.mergeIntake` requests them, with swap and a local sans fallback. The smoke suite checks both requests on Merge, blocked WOFF2 at 320 and zero font requests on /, /files, /jobs, /admin, /admin/login, /tools/compress and /tools/images-to-pdf. Existing V3/V4 ceilings cover / and /files. There is no equivalent checked-in ceiling for Merge.
 
 Run `npm ci`, `npm run typecheck`, `npm run build` and `CI=1 PDFHUB_E2E_SERVER_MODE=production npm run test:e2e` under apps/web. The existing smoke file tests 320/390/768/1024/1366/1440/1649 at 100% and 200% root size, enabled/disabled states, focus, grouping, overflow, reorder, removal, exact POST body (file-pdf-2 then file-pdf-1), mocked job and merged.pdf download. Repo routing, release policy and 74 policy tests passed locally. See PR checks for the exact revision and full suite results. Real PDF processing, device/AT, visual approval, system rollout and production remain open.
 

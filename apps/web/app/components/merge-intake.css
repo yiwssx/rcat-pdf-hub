@@ -82,6 +82,8 @@
   gap: .375rem;
   margin-inline-start: auto;
   max-width: 100%;
+}
+.mergeIntake .v3RecentFile :is(input, button) {
   scroll-margin-block: 80px var(--merge-cta-clearance);
 }
 .mergeIntake .mergeActions button {
