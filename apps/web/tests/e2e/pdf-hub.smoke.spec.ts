@@ -583,14 +583,18 @@ async function mockMergeResult(page: Page, fileIds: string[]) {
   }));
 }
 
-for (const width of [1366, 320, 390, 768, 1024, 1440, 1649]) {
+const mergeViewports = [
+  [1366, 768], [320, 844], [390, 844], [768, 1024], [1024, 844], [1440, 900], [1649, 925],
+];
+for (const [width, height] of mergeViewports) {
   for (const scale of [1, 2]) {
     test(`UI-C1 Merge PDF layout, keyboard order and mock download at ${width}px / ${scale * 100}%`, async ({ page }) => {
-      await page.setViewportSize({ width, height: width === 1366 ? 768 : 844 });
+      await page.setViewportSize({ width, height });
       const fileIds = ["file-pdf-2", "file-pdf-1"];
       await mockMergeResult(page, fileIds);
       const next = await selectMergeFiles(page);
       await page.evaluate(value => { document.documentElement.style.fontSize = `${value * 100}%`; }, scale);
+      await expect(next).toBeInViewport({ ratio: 1 });
       await checkMergeLayout(page, width, scale);
       const [first, second, third] = mergeFiles.map(file => file.original_name);
       const button = (name: string) => page.getByRole("button", { name, exact: true });

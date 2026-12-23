@@ -42,7 +42,7 @@ This is the continuation of Candy UI, and the only tracker for V1. The current V
 
 ## Priority defects and ownership
 
-- **P0 / A-01**: `tool-file-intake.tsx` reuses `.v3RecentFile` three-column grid for a row with four children in the multi-select case. Fix with dedicated selected-row presentation; does not change file IDs or processing order.
+- **P0 / A-01**: Merge has a scoped trial below. Other multi-input tools remain pending. The original `tool-file-intake.tsx` reuses `.v3RecentFile` three-column grid for a row with four children in the multi-select case. Fix with dedicated selected-row presentation; does not change file IDs or processing order.
 - **P1 / A-02–A-06**: fixed upload and card height, cramped 68/32 layout, multiple contradictory type scales, missing visual snapshot baseline.
 - **P2 / A-07–A-10**: English/Thai mixture, raw MIME strings in user UI, inconsistent page headers and result/Admin spacing. Do not confuse these with a failure of API behavior.
 
@@ -77,7 +77,7 @@ The owner authorized typography B, the selected-file action fix and CI on `featu
 
 ### UI-C1 · Chromium 151 · synthetic operator
 
-The original three-column grid received four children. The failing 1366px test found split actions, undersized targets and clipped names. Merge now has one labelled group of three shadcn buttons with Lucide icons per file. The whole group wraps below the name in a narrow container. Keyboard focus follows the moved file, switches arrows at boundaries and moves to the adjacent remove action or search after removal. Tab checks include hit testing above the fixed CTA.
+The original three-column grid received four children. The failing 1366px test found split actions, undersized targets and clipped names. Merge now has one labelled group of three shadcn buttons with Lucide icons per file. The whole group wraps below the name in a narrow container. Keyboard focus follows the moved file, switches arrows at boundaries and moves to the adjacent remove action or search after removal. The ready summary stays visible on desktop until it reaches its normal position. Tab checks include hit testing above the fixed mobile CTA. The smoke test verifies the full CTA is in view at all 14 combinations.
 
 | Built route with the same three Thai/English filenames | Before | After | Up / down / remove size after |
 | --- | --- | --- | --- |
@@ -86,7 +86,7 @@ The original three-column grid received four children. The failing 1366px test f
 | 390 × 844, 200% root | [Before](../audits/unified-v1/merge-pdf/before-390-2x.png) | [After](../audits/unified-v1/merge-pdf/after-390-2x.png) | 88 × 88 each |
 | 320 × 844, 200% root | [Before](../audits/unified-v1/merge-pdf/before-320-2x.png) | [After](../audits/unified-v1/merge-pdf/after-320-2x.png) | 72 × 88 each |
 
-[Before observations](../audits/unified-v1/merge-pdf/before.json) and [after observations](../audits/unified-v1/merge-pdf/after.json) include computed family, size, line height, weight, tracking, actual CDP faces and row-relative x/y/width/height in CSS pixels. At 1366 the previous arrow tops were 7 and remove was 49.34. All three now start at 6. Noto Sans Thai Looped renders the selected names. At 100%, body and filename are 17/28.05px (400/600), controls 16px, metadata 14px, heading 32px or 24px at 480 and below (700). Normal tracking. Long names increase vertical scrolling. At 200% a complete row can exceed the usable viewport height.
+[Before observations](../audits/unified-v1/merge-pdf/before.json) and [after observations](../audits/unified-v1/merge-pdf/after.json) include computed family, size, line height, weight, tracking, actual CDP faces and row-relative x/y/width/height in CSS pixels. At 1366 the previous arrow tops were 7 and remove was 49.34. All three now start at 6. Noto Sans Thai Looped renders the selected names. At 100%, body and filename are 17/28.05px (400/600), controls 16px, metadata 14px, heading 32px or 24px at 480 and below (700). Normal tracking. Selected metadata uses V4 text on pale accent (13.54:1). Long names increase vertical scrolling. At 200% a complete row can exceed the usable viewport height.
 
 ### Transfer and regression gates
 
@@ -95,13 +95,13 @@ Three independent cold contexts each followed by a warm navigation at 1366 × 76
 | Variant | Total resource transfer cold / warm | Font transfer cold / warm | CLS proxy cold / warm | LCP ms cold / warm |
 | --- | --- | --- | --- | --- |
 | Before | 234,321 / 3,687 | 0 / 0 | .00376 / .00376 | 516 / 616 |
-| B | 292,762 / 3,687 | 56,336 / 0 | .00400 / .00230 | 672 / 252 |
+| B | 292,906 / 3,687 | 56,336 / 0 | 0.00400 / 0.00230 | 556 / 248 |
 
-Cold transfer increased 58,441 bytes. The OFL subsets are byte-identical copies of the [lab sources](../audits/unified-v1/fonts/) inside the web Docker context (29,600 Thai + 26,136 Latin). Only `.mergeIntake` requests them, with swap and a local sans fallback. The smoke suite checks both requests on Merge, blocked WOFF2 at 320 and zero font requests on /, /files, /jobs, /admin, /admin/login, /tools/compress and /tools/images-to-pdf. Existing V3/V4 ceilings cover / and /files. There is no equivalent checked-in ceiling for Merge.
+Cold transfer increased 58,585 bytes. The OFL subsets are byte-identical copies of the [lab sources](../audits/unified-v1/fonts/) inside the web Docker context (29,600 Thai + 26,136 Latin). Only `.mergeIntake` requests them, with swap and a local sans fallback. The smoke suite checks both requests on Merge, blocked WOFF2 at 320 and zero font requests on /, /files, /jobs, /admin, /admin/login, /tools/compress and /tools/images-to-pdf. Existing V3/V4 ceilings cover / and /files. There is no equivalent checked-in ceiling for Merge.
 
 Run `npm ci`, `npm run typecheck`, `npm run build` and `CI=1 PDFHUB_E2E_SERVER_MODE=production npm run test:e2e` under apps/web. The existing smoke file tests 320/390/768/1024/1366/1440/1649 at 100% and 200% root size, enabled/disabled states, focus, grouping, overflow, reorder, removal, exact POST body (file-pdf-2 then file-pdf-1), mocked job and merged.pdf download. Repo routing, release policy and 74 policy tests passed locally. See PR checks for the exact revision and full suite results. Real PDF processing, device/AT, visual approval, system rollout and production remain open.
 
-Rollback through review by reverting only the Merge trial commit on top of 1ab701e, including scoped assets, styles, intake, tests and evidence. Rebuild and rerun the existing gates. No data migration, feature flag or host action is involved.
+Rollback through review by reverting only the Merge trial commits after 1ab701e in reverse order, including scoped assets, styles, intake, tests and evidence. Rebuild and rerun the existing gates. No data migration, feature flag or host action is involved.
 
 ## Activity log
 

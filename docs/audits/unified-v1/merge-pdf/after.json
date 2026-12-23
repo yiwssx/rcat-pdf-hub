@@ -5,7 +5,7 @@
     {
       "kind": "cold",
       "cls": 0.004000507839651799,
-      "lcp": 800,
+      "lcp": 436,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -18,12 +18,12 @@
           26136
         ]
       ],
-      "resourceTransfer": 292762
+      "resourceTransfer": 292906
     },
     {
       "kind": "warm",
       "cls": 0.002300182680005082,
-      "lcp": 232,
+      "lcp": 248,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -41,7 +41,7 @@
     {
       "kind": "cold",
       "cls": 0.004000507839651799,
-      "lcp": 432,
+      "lcp": 712,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -54,12 +54,12 @@
           26136
         ]
       ],
-      "resourceTransfer": 292762
+      "resourceTransfer": 292906
     },
     {
       "kind": "warm",
       "cls": 0.002300182680005082,
-      "lcp": 388,
+      "lcp": 224,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -76,8 +76,8 @@
     },
     {
       "kind": "cold",
-      "cls": 0.004000507839651799,
-      "lcp": 672,
+      "cls": 0.0025573074614285633,
+      "lcp": 556,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -90,12 +90,12 @@
           26136
         ]
       ],
-      "resourceTransfer": 292762
+      "resourceTransfer": 292906
     },
     {
       "kind": "warm",
       "cls": 0.002300182680005082,
-      "lcp": 252,
+      "lcp": 392,
       "fonts": [
         [
           "noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2",
@@ -157,19 +157,19 @@
         "rows": [
           [
             [
-              848.0625,
+              846.0625,
               6,
               44,
               44
             ],
             [
-              898.0625,
+              896.0625,
               6,
               44,
               44
             ],
             [
-              948.0625,
+              946.0625,
               6,
               44,
               44
@@ -177,19 +177,19 @@
           ],
           [
             [
-              848.0625,
+              846.0625,
               6,
               44,
               44
             ],
             [
-              898.0625,
+              896.0625,
               6,
               44,
               44
             ],
             [
-              948.0625,
+              946.0625,
               6,
               44,
               44
@@ -197,25 +197,27 @@
           ],
           [
             [
-              848.0625,
+              846.0625,
               6,
               44,
               44
             ],
             [
-              898.0625,
+              896.0625,
               6,
               44,
               44
             ],
             [
-              948.0625,
+              946.0625,
               6,
               44,
               44
             ]
           ]
         ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
         "width": 1366,
         "faces": [
           {
@@ -331,6 +333,8 @@
             ]
           ]
         ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
         "width": 390,
         "faces": [
           {
@@ -446,6 +450,8 @@
             ]
           ]
         ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
         "width": 390,
         "faces": [
           {
@@ -561,6 +567,8 @@
             ]
           ]
         ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
         "width": 320,
         "faces": [
           {
