@@ -89,8 +89,10 @@ def _rate_delay(exc, now):
 
 
 def api_reader(*, sleep=time.sleep, wall=time.time, monotonic=time.monotonic,
-               open_request=None):
-    """Read exact same metadata after a bounded server-directed pause."""
+               open_request=None, read_token=None):
+    """Read exact metadata with an optional step-scoped API credential."""
+    if read_token is not None:
+        need(type(read_token) is str and bool(read_token) and not any(c.isspace() for c in read_token))
     from urllib.request import HTTPRedirectHandler, Request, build_opener
 
     class NoRedirect(HTTPRedirectHandler):
@@ -103,11 +105,17 @@ def api_reader(*, sleep=time.sleep, wall=time.time, monotonic=time.monotonic,
 
     def api(path):
         nonlocal wait_left
-        # Public metadata only. Do not add a credential, host, or alternate IP.
+        # Repository-pinned GET only; Web continues to use public metadata.
+        # API uses the existing Actions token, scoped to this verification step.
+        need(type(path) is str and path.startswith("/") and not path.startswith("//")
+             and ".." not in path and "\\" not in path and "#" not in path and "%" not in path)
+        headers = {"Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28",
+                   "User-Agent": "rcat-hda08-exact-publication"}
+        if read_token is not None:
+            headers["Authorization"] = "Bearer " + read_token
         request = Request("https://api.github.com/repos/" + REPOSITORY + path,
-                          headers={"Accept": "application/vnd.github+json",
-                                   "X-GitHub-Api-Version": "2022-11-28",
-                                   "User-Agent": "rcat-hda08-exact-publication"})
+                          headers=headers, method="GET")
         for attempt in range(2):
             try:
                 with open_request(request, timeout=12) as reply:

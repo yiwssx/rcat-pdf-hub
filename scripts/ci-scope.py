@@ -61,6 +61,10 @@ def classify(paths: list[str], *, force_all: bool = False) -> dict[str, bool]:
             selected["frontend"] = True
             if path.startswith(WEB_REGRESSION_PATHS):
                 selected["web_regression"] = True
+        elif path == "scripts/pdfhub-api-publisher-guard.py":
+            # An API publication repair must prove the real backend on its own SHA.
+            selected["ops"] = True
+            selected["backend"] = True
         elif path in {
             "scripts/pdfhub-web-exact-projection.py",
             "scripts/pdfhub-web-publisher-guard.py",
