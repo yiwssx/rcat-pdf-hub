@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pdf_component_scope import category, verify_component_git_trees
+from pdf_component_scope import category, verify_component_git_trees, component_lineage_edge
 
 
 class ComponentScopeTests(unittest.TestCase):
@@ -50,6 +50,9 @@ class ComponentScopeTests(unittest.TestCase):
         }
         check=lambda:verify_component_git_trees(old,new,entries.__getitem__,"web")
         self.assertEqual(check(),{"apps/web/app/page.tsx","apps/web/app/old.css","apps/web/app/new.css"})
+        self.assertEqual(component_lineage_edge(old,new,entries.__getitem__,"api",latest=False),check())
+        with self.assertRaises(ValueError):
+            component_lineage_edge(old,new,entries.__getitem__,"api",latest=True)
         entries[app2]["new.css"]=blob("d","100755")
         with self.assertRaises(ValueError): check()
         entries[app2]["new.css"]=blob("d")

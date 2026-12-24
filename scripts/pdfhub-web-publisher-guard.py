@@ -271,7 +271,7 @@ def reviewed_main(anchor, base, source, start, now, git, api, *, product=False, 
             spec = importlib.util.spec_from_file_location("pdf_component_scope", Path(__file__).with_name("pdf_component_scope.py"))
             scope = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(scope)
-            scope.verify_component_git_trees(tree(previous), tree(child), lambda t:scope.local_entries(git,t), "web")
+            scope.component_lineage_edge(tree(previous), tree(child), lambda t:scope.local_entries(git,t), "web", latest=child==source)
         else:
             (verify_web_product_delta if product else _radius_edge)(previous, child, git)
         verify_reviewed_child(child, source, start, now, git, api)

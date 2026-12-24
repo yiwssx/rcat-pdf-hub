@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone, timedelta
 
 from pdf_api_recurring_scope import OID, verify_processing_git_trees
-from pdf_component_scope import verify_component_git_trees
+from pdf_component_scope import component_lineage_edge
 
 _spec = importlib.util.spec_from_file_location(
     "pdfhub_web_publisher_guard", Path(__file__).with_name("pdfhub-web-publisher-guard.py"))
@@ -110,7 +110,7 @@ def validate(env, event, git, api, now):
         child=edge[0].decode("ascii")
         _web.need(OID.fullmatch(child) and child != "0"*40)
         if component:
-            verify_component_git_trees(tree(previous),tree(child),lambda t:git_entries(git,t),"api")
+            component_lineage_edge(tree(previous),tree(child),lambda t:git_entries(git,t),"api",latest=child==source)
         elif previous == FAILED_SOURCE:
             verify_publication_repair(child, git, api)
         else:

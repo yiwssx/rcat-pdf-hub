@@ -94,3 +94,18 @@ def local_entries(git, oid):
             raise ValueError("Invalid PDF release tree entry")
         result[path] = ((mode, kind), blob)
     return result
+
+
+def component_lineage_edge(parent, source, entries, lane, *, latest):
+    """The most recent edge must be an ordinary target-lane change.
+
+    Earlier other-lane edges must independently pass that lane's exact-tree
+    gate, which excludes any target-lane changes. Mixed edges remain refused.
+    """
+    try:
+        return verify_component_git_trees(parent, source, entries, lane)
+    except ValueError:
+        if latest:
+            raise
+        other = "web" if lane == "api" else "api"
+        return verify_component_git_trees(parent, source, entries, other)
