@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timezone, timedelta
 
 from pdf_api_recurring_scope import OID, verify_processing_git_trees
+from pdf_component_scope import verify_component_git_trees
 
 _spec = importlib.util.spec_from_file_location(
     "pdfhub_web_publisher_guard", Path(__file__).with_name("pdfhub-web-publisher-guard.py"))
@@ -83,6 +84,9 @@ def validate(env, event, git, api, now):
     end = _web.utc(env.get("API_PUBLISHER_EXPIRES_AT"))
     source = env.get("GITHUB_SHA", "")
     anchor = env.get("API_PUBLISHER_BASE", "")
+    component = anchor.startswith("reviewed-component:")
+    if component:
+        anchor = anchor.split(":", 1)[1]
     parent = event.get("before", "")
     _web.need(start <= now < end <= start + timedelta(days=30)
               and all(type(x) is str and OID.fullmatch(x) and x != "0"*40 for x in (source,parent,anchor))
@@ -105,7 +109,9 @@ def validate(env, event, git, api, now):
         _web.need(len(edge)==2 and edge[1]==previous.encode())
         child=edge[0].decode("ascii")
         _web.need(OID.fullmatch(child) and child != "0"*40)
-        if previous == FAILED_SOURCE:
+        if component:
+            verify_component_git_trees(tree(previous),tree(child),lambda t:git_entries(git,t),"api")
+        elif previous == FAILED_SOURCE:
             verify_publication_repair(child, git, api)
         else:
             verify_processing_git_trees(tree(previous),tree(child),lambda t:git_entries(git,t))

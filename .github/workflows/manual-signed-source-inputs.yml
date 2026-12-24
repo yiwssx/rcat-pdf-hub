@@ -9,6 +9,11 @@ on:
       - 'apps/web/app/**'
       - 'apps/web/components/**'
       - 'apps/web/lib/**'
+      - 'apps/web/public/**'
+      - 'apps/web/fonts/**'
+      - 'apps/web/tests/e2e/**'
+      - 'apps/api/app/services/**'
+      - 'apps/api/tests/**'
       # Reviewed recovery #432 triggers on this file, but still needs owner, base and PR-tree enrollment.
       - 'scripts/pdfhub-web-exact-projection.py'
       # Direct forward repair of failed #450; guard proves exact scope.
@@ -33,7 +38,7 @@ jobs:
       github.event.forced == false && github.event.deleted == false &&
       (vars.RCAT_PDFHUB_API_PUBLISHER_ENABLED == 'true' ||
       (vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
-      (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-product:')) &&
+      (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-product:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-component:')) &&
       (vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE == '' ||
       github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE)))))
     runs-on: ubuntu-24.04
