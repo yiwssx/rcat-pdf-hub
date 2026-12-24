@@ -143,20 +143,22 @@ test("UI-B2 scoped shadcn sizes resolve under the built cascade", async ({ page 
   const links = await page.locator('link[rel="stylesheet"]').evaluateAll(nodes => nodes.map(n => n.outerHTML).join(""));
   await page.setContent(`<!doctype html><html lang="th"><head>${links}</head><body>${foundationSample()}</body></html>`);
   await page.evaluate(() => document.fonts.ready);
-  const sizes = await page.locator("main :is(button,input,a)").evaluateAll(elements => elements.map(element => {
-    const style = getComputedStyle(element);
-    return [style.fontSize, style.fontWeight, style.height];
-  }));
-  expect(sizes).toEqual([
-    ["16px", "400", "48px"], ["16px", "600", "44px"], ["16px", "600", "48px"],
-    ["16px", "600", "48px"], ["16px", "600", "52px"], ["16px", "600", "44px"],
-  ]);
   expect(await automatedAccessibilityFindings(page)).toEqual([]);
   const input = page.getByRole("textbox", { name: "ชื่อไฟล์ PDF" });
   const small = page.getByRole("button", { name: "ย้อนกลับ" });
   const link = page.getByRole("link", { name: "ดูผลลัพธ์" });
   const icon = page.getByRole("button", { name: "เลื่อนขึ้น" });
-  await expect(page.getByRole("button", { name: "ดาวน์โหลด" })).toBeDisabled();
+  const download = page.getByRole("button", { name: "ดาวน์โหลด" });
+  const remove = page.getByRole("button", { name: "ลบ" });
+  const variants = [
+    { control: input, height: 48, weight: "400" },
+    { control: small, height: 44, weight: "600" },
+    { control: download, height: 48, weight: "600" },
+    { control: link, height: 48, weight: "600" },
+    { control: remove, height: 52, weight: "600" },
+    { control: icon, height: 44, weight: "600" },
+  ];
+  await expect(download).toBeDisabled();
   await expect(icon.locator("svg")).toHaveAttribute("aria-hidden", "true");
   await expect(input).toHaveCSS("font-family", /RCAT Looped/);
   await expect(page.locator("label")).toHaveCSS("font-weight", "600");
@@ -178,8 +180,8 @@ test("UI-B2 scoped shadcn sizes resolve under the built cascade", async ({ page 
   await page.keyboard.press("Enter");
   await expect(page.locator("#finish")).toBeFocused();
 
-  for (const element of [input, small, link, icon, page.getByRole("button", { name: "ลบ" })]) {
-    await expectContrast(element);
+  for (const { control } of variants) {
+    await expectContrast(control);
   }
   await expectContrast(input, "border-top-color", 3);
   const normal = await small.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -214,21 +216,19 @@ test("UI-B2 scoped shadcn sizes resolve under the built cascade", async ({ page 
         await expect(input).toHaveValue(filename);
         await input.fill("ปีนี้.pdf");
       }
-      const metrics = await page.evaluate(() => {
-        const root = document.documentElement;
-        const controls = [...document.querySelectorAll<HTMLElement>("main :is(button,input,a)")];
-        return {
-          title: getComputedStyle(document.querySelector("h1")!).fontSize,
-          overflow: root.scrollWidth > root.clientWidth,
-          heights: controls.map(el => el.getBoundingClientRect().height),
-          clipped: controls.filter(el => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
-            .map(el => el.tagName),
-        };
-      });
-      expect(metrics, `${width}px at ${scale * 100}%`).toEqual({
-        title: `${(width <= 480 ? 24 : 32) * scale}px`, overflow: false,
-        heights: [48, 44, 48, 48, 52, 44].map(value => value * scale), clipped: [],
-      });
+      const context = `${width}px at ${scale * 100}%`;
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", `${(width <= 480 ? 24 : 32) * scale}px`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), context).toBe(false);
+      await Promise.all(variants.map(async ({ control, height, weight }) => {
+        const metrics = await control.evaluate(el => {
+          const style = getComputedStyle(el);
+          return {
+            font: style.fontSize, weight: style.fontWeight, height: el.getBoundingClientRect().height,
+            clipped: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1,
+          };
+        });
+        expect(metrics, `${context} ${control}`).toEqual({ font: `${16 * scale}px`, weight, height: height * scale, clipped: false });
+      }));
     }
   }
 });
