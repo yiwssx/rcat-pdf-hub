@@ -9,10 +9,56 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
 
 MAX_SOURCE_BYTES = 24 * 1024 * 1024
 MAX_OUTPUT_BYTES = 48 * 1024 * 1024
 MAX_PAGES = 120
+
+
+def _remove_links_to_deleted_pages(reader: PdfReader, selected: list[int]) -> None:
+    """Do not clone a removed page through an explicit internal navigation link."""
+    retained = set(selected)
+    removed = {
+        page.indirect_reference
+        for number, page in enumerate(reader.pages, 1)
+        if number not in retained
+    }
+    if not removed:
+        return
+    for number in selected:
+        page = reader.pages[number - 1]
+        annotations = page.get("/Annots")
+        if annotations is None:
+            continue
+        annotations = annotations.get_object()
+        if not isinstance(annotations, ArrayObject):
+            continue
+        kept = ArrayObject()
+        for reference in annotations:
+            annotation = reference.get_object()
+            if isinstance(annotation, DictionaryObject) and annotation.get("/Subtype") == "/Link":
+                destination = annotation.get("/Dest")
+                action = annotation.get("/A")
+                if destination is None and action is not None:
+                    action = action.get_object()
+                    if isinstance(action, DictionaryObject) and action.get("/S") == "/GoTo":
+                        destination = action.get("/D")
+                if destination is not None:
+                    destination = destination.get_object()
+                    if (
+                        isinstance(destination, ArrayObject)
+                        and destination
+                        and isinstance(destination[0], IndirectObject)
+                        and destination[0] in removed
+                    ):
+                        continue
+            kept.append(reference)
+        if len(kept) != len(annotations):
+            if kept:
+                page[NameObject("/Annots")] = kept
+            else:
+                del page["/Annots"]
 
 
 def select_pdf_pages(
@@ -47,6 +93,8 @@ def select_pdf_pages(
             raise ValueError("Reordering must include each original page exactly once")
         selected = pages
 
+    if operation == "delete":
+        _remove_links_to_deleted_pages(reader, selected)
     writer = PdfWriter()
     for number in selected:
         writer.add_page(reader.pages[number-1])
