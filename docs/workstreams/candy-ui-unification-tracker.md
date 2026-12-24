@@ -3,19 +3,19 @@
 Date started: **2026-10-19**  
 Historical Candy baseline: `main` `5ba802415e8518b7469f6111cce499ba2cf66d35`\
 Audit: [Phase A static audit](../audits/candy-ui-phase-a-2026-10-19.md)  
-Status: **Typography B · Merge intake trial only · owner visual review pending**
+Status: **B accepted · Phase 2 code complete · Phase 2 acceptance and A3 pending**
 
 ## Objective / guardrails
 
-This is the continuation of Candy UI, and the only tracker for V1. The current V4 shell supersedes the former palette assumption. Preserve the shipped identity and workflow pending approval. Reference main `2624c6fc8f92557711170b35c993cf0c3f66dbc1`. The owner authorized an isolated experiment alongside UI-A3. No permanent visual standards or system migration have been authorized.
+This is the continuation of Candy UI, and the only tracker for V1. The current V4 shell supersedes the former palette assumption. Preserve the shipped identity and workflow pending approval. Reference main `2624c6fc8f92557711170b35c993cf0c3f66dbc1`. The owner accepted B and authorized Phase 2 code and CI with Merge intake as the sole reference. No wider rollout is authorized.
 
 [Audit reconciliation, dependencies and A01–A14](../audits/unified-v1/README.md) · [Coverage](../audits/unified-v1/coverage.md) · [ADR-0007](../adr/0007-unified-design-system.md) · [Spec](../audits/unified-v1/specification.md) · [Type trials](../audits/unified-v1/typography.md)
 
 | V1 phase | Existing work and exit gate |
 | --- | --- |
 | 0 | UI-A1/A2 reconciled at source. Complete fixture, role and authenticated evidence gaps in A3. |
-| 1 | UI-B1 experiment available. Review A–D, ADR and budget plan. Owner decisions remain open. |
-| 2 | B1/B2 shared component variants and compatibility adapters only after approval. Verify keyboard and computed contracts. |
+| 1 | Owner accepted B after the Merge trial. Broader visual acceptance remains open. |
+| 2 | UI-B1/B2 code complete under owner authorization. Verify exact-head checks and review the [comparison](#phase-2--shared-foundation). |
 | 3 | D1 shell, navigation, dashboard, explorer, library and file details with role-safe fixtures. |
 | 4 | C1–C3 and D2 across legacy, staged, T90 and job/result paths. Preserve order, payloads and flags. |
 | 5 | D3 plus login, feedback, denial, recovery and global errors. Verify negative permissions. |
@@ -26,9 +26,9 @@ This is the continuation of Candy UI, and the only tracker for V1. The current V
 | --- | --- | --- | --- | --- |
 | UI-A1 | Read current code, ADRs and UI skills; identify sources of visual drift across user/Admin routes | **DONE** (source inspection) | none | audit report; baseline source SHA; evidence table A-01–A-10 |
 | UI-A2 | Inventory route/state/viewport combinations, deterministic **mock-data** Playwright capture and screenshot artifact collection | **DONE (mock baseline only)** | A1 | PR #168 merged `9890d3f004ff276ccce4da267bfa50f7653c0bc2`; Web CI #39232638160 PASS; artifact `candy-ui-baseline` ID `12177877072` contains 42 PNGs + gallery; visual approval remains A3 |
-| UI-A3 | Review screenshots, approve before/after criteria, severity and baseline with project owner | **PENDING** | A2 | signed-off baseline; exceptions recorded; Phase A closed |
-| UI-B1 | Define shared presentation foundation (typography, spacing, surfaces, control scale, responsive breakpoints) | **EXPERIMENT ONLY** | A3 | inspected computed style/token table; no regressions at screenshot widths |
-| UI-B2 | Consolidate redundant CSS overrides in limited scope, no blanket restyle | **TODO** | B1 | visual snapshots reviewed; Playwright, accessibility, CodeQL and build |
+| UI-A3 | Review screenshots, approve before/after criteria, severity and baseline with project owner | **PENDING** | A2 | Authenticated and real-device evidence pending. Phase A remains open. |
+| UI-B1 | Define shared presentation foundation (typography, spacing, surfaces, control scale, responsive breakpoints) | **CODE COMPLETE** | Owner-approved B | Scoped tokens, shadcn variants and compiled style assertions. A3 remains open. |
+| UI-B2 | Consolidate redundant CSS overrides in limited scope, no blanket restyle | **CODE COMPLETE** | B1 | Merge intake only. Review [matched captures](#matched-merge-pdf-evidence) and exact-head CI. |
 | UI-C1 | Fix selected-file row/grid and keyboard-friendly icon controls shared by one/multiple-file intakes | **MERGE TRIAL / P0** | B1 | Other tools pending. Verify one and multiple files, reorder/remove one-row alignment at desktop/mobile |
 | UI-C2 | Balance upload/library layout and concise review CTA across 13 tools | **TODO / P1** | C1 | 13 routes with 0/1/2/many inputs; CTA visible at 1366×768 and 390×844 |
 | UI-C3 | Align ToolWorkspace configuration/preview with intake and step indicator | **TODO** | C2 | all tool variants, input review/submit/preview, no payload/API change |
@@ -71,7 +71,63 @@ Critical assertions:
 - Visual baselines are reviewed with deterministic font, content and browser settings; avoid brittle global pixel perfection thresholds.
 - Job result/download remains owner-scoped and respects file expiry. Admin negative-permission states retain existing guarantees.
 
+## Phase 2 · Shared foundation
+
+**Owner decision · 2026-12-24.** B is the shared standard. The Phase 2 exception authorizes foundation code, Merge intake as the reference and CI while A3 stays open. Authenticated evidence tied to the current revision, real devices, OS zoom and manual assistive technology review are still pending. No authorization for another consumer, merge, deployment, flags or Production verification.
+
+The [accepted trial](https://github.com/yiwssx/rcat-pdf-hub/commit/8896699319a76af57f8da4750c53d2122ffd9ff9) and [its CI](https://github.com/yiwssx/rcat-pdf-hub/actions/runs/51223205235) are the comparison point. Changes on PR #448 are `bacec04` (foundation and primitive variants), `bfd0be7` (Merge adapter and interaction tests) and `166559c` (role-based review assertions). The final evidence commit contains documentation and captures. Check [the PR head and runs](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks) for CI on the review revision.
+
+### Role contract
+
+[Foundation CSS](../../apps/web/components/ui/foundation.css) owns the `--rcat-*` properties. [Tailwind aliases](../../apps/web/app/tailwind.css) consume the same roles. [ADR-0007](../adr/0007-unified-design-system.md) defines adoption and rollback boundaries. The owner approved B and Phase 2 implementation. Dimensions beyond B are implementation choices for this review.
+
+| Area | Resolved contract and scope |
+| --- | --- |
+| Type | Noto Sans Thai Looped with Noto Sans Thai and system fallbacks. Body 1.0625rem / 1.65, controls 1rem, field leading 1.7, metadata .875rem, title 2rem or 1.5rem through 30rem, section 1.25rem. 400/600/700 and normal Thai tracking. |
+| Color and feedback | Ink, surface, canvas, dividers, selection and action use V4 roles. Support, edge, focus, error, warning, success, overlay and pressed colors are scoped. Use text or symbols alongside state. Check contrast at each adoption. |
+| Controls | CVA and Slot use the same markers. Native text field and default button 48px, small/icon 44px and large 52px minimum at default root. Use natural growth, a 44px physical target floor, .625rem control corners, 1.25em Lucide icons and a 3px focus outline with 2px offset. Inactive scopes retain existing computed styles. |
+| Layout | Quarter-rem spacing, responsive gutter, 83.75rem container, V4 panel radius and elevation, one track through 70rem then 2:3. The Merge adapter retains the 27rem local row transition, 800px width / 740px height CTA boundary and safe-area clearance. Keep shell breakpoints unchanged. |
+
+The red test reproduced 17px/400 native small button text and 14px/500 on its Slot counterpart. Global unlayered font inheritance outranked layered utilities and the old minimum overruled small height. V1 now sets control type and minimum size on the primitive. The Merge adapter drops its button, input, icon, hover and focus duplicates. The unlayered V3 title and label selectors still need the scoped mapping. Remove it only after replacement markup passes the same tests.
+
+### Matched Merge PDF evidence
+
+Real Next standalone pages, default flags, Chromium 151 and the same three synthetic Thai/English filenames. Captures align the first action group in the viewport. Four recaptured Before PNGs match the archived trial byte for byte and link to the original files. All 28 images passed row, full-name and document-width checks. The icons stay together at 44 × 44px at normal size, including 320px. At double root size the 320px actions are 72 × 88px. The CTA remains fixed on mobile. Content scrolls behind it and focus checks cover the selected controls.
+
+| Reference viewport | 100% | 200% root size |
+| --- | --- | --- |
+| 320 × 844 | [Before](../audits/unified-v1/phase-2/before-320-1x.png) · [After](../audits/unified-v1/phase-2/after-320-1x.png) | [Before](../audits/unified-v1/merge-pdf/after-320-2x.png) · [After](../audits/unified-v1/phase-2/after-320-2x.png) |
+| 390 × 844 | [Before](../audits/unified-v1/merge-pdf/after-390-1x.png) · [After](../audits/unified-v1/phase-2/after-390-1x.png) | [Before](../audits/unified-v1/merge-pdf/after-390-2x.png) · [After](../audits/unified-v1/phase-2/after-390-2x.png) |
+| 768 × 1024 | [Before](../audits/unified-v1/phase-2/before-768-1x.png) · [After](../audits/unified-v1/phase-2/after-768-1x.png) | [Before](../audits/unified-v1/phase-2/before-768-2x.png) · [After](../audits/unified-v1/phase-2/after-768-2x.png) |
+| 1024 × 844 | [Before](../audits/unified-v1/phase-2/before-1024-1x.png) · [After](../audits/unified-v1/phase-2/after-1024-1x.png) | [Before](../audits/unified-v1/phase-2/before-1024-2x.png) · [After](../audits/unified-v1/phase-2/after-1024-2x.png) |
+| 1366 × 768 | [Before](../audits/unified-v1/merge-pdf/after-1366-1x.png) · [After](../audits/unified-v1/phase-2/after-1366-1x.png) | [Before](../audits/unified-v1/phase-2/before-1366-2x.png) · [After](../audits/unified-v1/phase-2/after-1366-2x.png) |
+| 1440 × 900 | [Before](../audits/unified-v1/phase-2/before-1440-1x.png) · [After](../audits/unified-v1/phase-2/after-1440-1x.png) | [Before](../audits/unified-v1/phase-2/before-1440-2x.png) · [After](../audits/unified-v1/phase-2/after-1440-2x.png) |
+| 1649 × 925 | [Before](../audits/unified-v1/phase-2/before-1649-1x.png) · [After](../audits/unified-v1/phase-2/after-1649-1x.png) | [Before](../audits/unified-v1/phase-2/before-1649-2x.png) · [After](../audits/unified-v1/phase-2/after-1649-2x.png) |
+
+[Before](../audits/unified-v1/phase-2/before.json) and [After](../audits/unified-v1/phase-2/after.json) include the file digests, actual rendered faces, row-relative x/y/width/height and computed attributes in family, size, leading, weight, tracking, height, minimum height, padding, border, radius, color and background order. Search height increased from 45.19px to 48px and desktop CTA from 44.39px to 48px. Mobile CTA stays 52px at 100%. At 390px and 200% its height rose from 70.80px to 96px. V4 solid action color, stronger control edges and distinct disabled fill replace inconsistent defaults.
+
+[Other surfaces](../audits/unified-v1/phase-2/other-routes.json) compare 18 pairs of full-page PNG digests at 1366 and 390. Dashboard, tools, files, jobs, Admin overview, Admin login, Compress, Images to PDF and unauthenticated login all matched byte for byte with no font requests. These observations apply to the listed synthetic states only.
+
+### Network and verification
+
+Three cold browser contexts at 1366 × 768 with one warm navigation each, caching enabled and HTTP mocks over loopback. Median resource transfer excludes the HTML navigation. LCP and the sum of shifts without recent input are short lab observations through 900ms after readiness. No field-performance claim.
+
+| Merge metric · cold / warm | Before | After |
+| --- | --- | --- |
+| All resources, bytes | 292,931 / 3,687 | 294,046 / 3,687 |
+| Font transfer, bytes | 56,336 / 0 | 56,336 / 0 |
+| Layout shift proxy | .00400 / .00230 | .00388 / .00218 |
+| LCP, ms | 468 / 192 | 540 / 184 |
+
+Cold transfer increased 1,115 bytes. Median cold LCP increased 72ms in this sample. Both OFL subsets and license match the original lab sources. Thai 29,600 and Latin 26,136 bytes are unchanged. The existing V3/V4 resource checks apply to / and /files. No dedicated Merge ceiling exists. Keep the defaults, blocked-font checks, security gates and policy thresholds unchanged.
+
+Run `npm ci`, `npm run typecheck`, `npm run build` and `CI=1 PDFHUB_E2E_SERVER_MODE=production npm run test:e2e` in apps/web. The UI suite uses real shadcn/Slot markup with compiled styles, accessible names, measured contrast, invalid/pressed/disabled states, keyboard navigation, 200% text and breakpoint neighbors. Smoke covers the 14 ordered file flows, exact payload, mock job and download, scoped font requests and fallback. Review found duplicate geometry expectations, now consolidated by role. Local policy checks include 74 tests. Dependency work remains separate in [#446](https://github.com/yiwssx/rcat-pdf-hub/pull/446).
+
+**Phase 2 rollback.** Revert only the Phase 2 commits after `8896699` in reverse order via review. Restore the trial asset paths, Merge-only CSS and original controls. Rebuild, rerun existing CI, verify the trial images, requests and payload. The earlier trial rollback below is separate. No data, API, host or flag change is involved.
+
 ## PR #448 · Merge PDF intake trial
+
+Historical record through `8896699`. The rollback in this section applies only to the trial commits through that revision.
 
 The owner authorized typography B, the selected-file action fix and CI on `feature/unified-design-system-v1`. The scope ends before configuration. No flag, API, permissions, data policy, shared font, deployment or merge change. The source before this trial is [1ab701e](https://github.com/yiwssx/rcat-pdf-hub/commit/1ab701ee28839ab0ac5f9a8c96e34f5a79817f5d). Its [Lean CI](https://github.com/yiwssx/rcat-pdf-hub/actions/runs/51002863163) is historical. Use [PR checks](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks) for the current head.
 
@@ -107,6 +163,7 @@ Rollback through review by reverting only the Merge trial commits after 1ab701e 
 
 | Date | Scope | Evidence | Outcome |
 | --- | --- | --- | --- |
+| 2026-12-24 | Phase 2 · UI-B1/B2 | [Implementation and evidence](#phase-2--shared-foundation) · [PR #448](https://github.com/yiwssx/rcat-pdf-hub/pull/448) | B accepted. Shared code and Merge reference only. Await Phase 2 review. |
 | 2026-12-23 | UI-B1 / UI-C1 | [Merge trial](#pr-448--merge-pdf-intake-trial) · [checks](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks) | Scoped trial and CI only. Await visual review. |
 | 2026-12-21 | V1 Phase 0/1 | [Draft #448 checks](https://github.com/yiwssx/rcat-pdf-hub/pull/448/checks), [Local results](../audits/unified-v1/README.md), [geometry](../audits/unified-v1/row-390.png) | Multi-input wrap reproduced. Candidate B recommended for review. A3, production equivalence and deployment remain open. |
 | 2026-10-19 | A2 deterministic screenshot gallery | PR #168 merge `9890d3f004ff276ccce4da267bfa50f7653c0bc2`; Web CI #39232638160 PASS; CodeQL, Dependency Review PASS; `candy-ui-baseline` 42 PNG + HTML, downloaded and inspected representative operator/mobile/Admin images | **A2 DONE for synthetic screenshots; A3 operator sign-off and production verification PENDING** |
@@ -114,6 +171,6 @@ Rollback through review by reverting only the Merge trial commits after 1ab701e 
 
 ## Handoff to next work period
 
-1. Review the Merge intake captures, exact-head checks and cold transfer delta. Record the owner’s decision and any A3 exceptions here.
-2. Keep wider UI-C1 work, Phase 2 and global font changes pending explicit authority. Recheck the semver advisory with the separate dependency change.
-3. Merge, deployment and runtime acceptance remain separate decisions.
+1. Owner reviews Phase 2 evidence and CI. Keep A3 open for authenticated and device coverage.
+2. After separate Phase 3 approval, baseline Dashboard, Workspace and My Files with role-safe fixtures. Adopt one bounded surface at a time. Recheck navigation and focus, loading and error states, file selection and permissions, comparison images and budgets.
+3. Keep other phases, merge, deployment and Production flags behind explicit owner approval.

@@ -1,0 +1,182 @@
+[
+  {
+    "path": "/",
+    "width": 1366,
+    "fonts": [],
+    "heading": "งานเอกสาร ง่ายขึ้นในที่เดียว",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 10,
+    "beforeSha256": "fcab8d5ea7b1775e0c32a92844def2acacb94ce428df9bcbe4441d9b61f10e20",
+    "afterSha256": "fcab8d5ea7b1775e0c32a92844def2acacb94ce428df9bcbe4441d9b61f10e20"
+  },
+  {
+    "path": "/",
+    "width": 390,
+    "fonts": [],
+    "heading": "งานเอกสาร ง่ายขึ้นในที่เดียว",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 10,
+    "beforeSha256": "efc53e796f3e31b81c01b34cb2fb7aa9a7be776352bf8b2f8b779b58c346d06d",
+    "afterSha256": "efc53e796f3e31b81c01b34cb2fb7aa9a7be776352bf8b2f8b779b58c346d06d"
+  },
+  {
+    "path": "/tools",
+    "width": 1366,
+    "fonts": [],
+    "heading": "ค้นหาเครื่องมือ PDF",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 3,
+    "beforeSha256": "444cb737bf8610b68ca85ca9705d1cd375c4464808fb73e2746e4e8e41227936",
+    "afterSha256": "444cb737bf8610b68ca85ca9705d1cd375c4464808fb73e2746e4e8e41227936"
+  },
+  {
+    "path": "/tools",
+    "width": 390,
+    "fonts": [],
+    "heading": "ค้นหาเครื่องมือ PDF",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 3,
+    "beforeSha256": "396c3d1ffe58ee82df70d7bdc527d7cdfd5f2c6ed9ba1d3e681902714c4b168d",
+    "afterSha256": "396c3d1ffe58ee82df70d7bdc527d7cdfd5f2c6ed9ba1d3e681902714c4b168d"
+  },
+  {
+    "path": "/files",
+    "width": 1366,
+    "fonts": [],
+    "heading": "ไฟล์ทั้งหมด",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 10,
+    "beforeSha256": "5512284fb2d77a850e06355cc8082a9c83262331a30a62f190a2d54e740d967e",
+    "afterSha256": "5512284fb2d77a850e06355cc8082a9c83262331a30a62f190a2d54e740d967e"
+  },
+  {
+    "path": "/files",
+    "width": 390,
+    "fonts": [],
+    "heading": "ไฟล์ทั้งหมด",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 10,
+    "beforeSha256": "7c36b421b97e22a200fdacae7c0b2481136ea28a3d7a5b9cc2024277585392f6",
+    "afterSha256": "7c36b421b97e22a200fdacae7c0b2481136ea28a3d7a5b9cc2024277585392f6"
+  },
+  {
+    "path": "/jobs",
+    "width": 1366,
+    "fonts": [],
+    "heading": "งานของฉัน",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 11,
+    "beforeSha256": "c01275649a22873c8281538536b8fee876f2c94a6beae2ad3e49d1d63e3619a5",
+    "afterSha256": "c01275649a22873c8281538536b8fee876f2c94a6beae2ad3e49d1d63e3619a5"
+  },
+  {
+    "path": "/jobs",
+    "width": 390,
+    "fonts": [],
+    "heading": "งานของฉัน",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 11,
+    "beforeSha256": "b1907d062bb41d93cd89209b6259aa84507bce63290e29c966a148b1dca4c4a8",
+    "afterSha256": "b1907d062bb41d93cd89209b6259aa84507bce63290e29c966a148b1dca4c4a8"
+  },
+  {
+    "path": "/admin",
+    "width": 1366,
+    "fonts": [],
+    "heading": "ศูนย์ควบคุมระบบ",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 4,
+    "beforeSha256": "be46759ec11751cce910dc0e9b839333b02af292a017dae3f69262de470a18f8",
+    "afterSha256": "be46759ec11751cce910dc0e9b839333b02af292a017dae3f69262de470a18f8"
+  },
+  {
+    "path": "/admin",
+    "width": 390,
+    "fonts": [],
+    "heading": "ศูนย์ควบคุมระบบ",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 4,
+    "beforeSha256": "5f4b95f6390e92a3a3de611766ff9075d8ab8e155732c54c41c697cc84951824",
+    "afterSha256": "5f4b95f6390e92a3a3de611766ff9075d8ab8e155732c54c41c697cc84951824"
+  },
+  {
+    "path": "/admin/login",
+    "width": 1366,
+    "fonts": [],
+    "heading": "ผู้ดูแล RCAT PDF Hub",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 1,
+    "beforeSha256": "b5142c68dbb81ecb3612b40d4309e749e027ea50d71f18c3f401968a78a715bd",
+    "afterSha256": "b5142c68dbb81ecb3612b40d4309e749e027ea50d71f18c3f401968a78a715bd"
+  },
+  {
+    "path": "/admin/login",
+    "width": 390,
+    "fonts": [],
+    "heading": "ผู้ดูแล RCAT PDF Hub",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 1,
+    "beforeSha256": "b09e5f5c0529ef86a28d3ec91ac94c8a0eb97b964dc1577b0f0f99bbd2ecc380",
+    "afterSha256": "b09e5f5c0529ef86a28d3ec91ac94c8a0eb97b964dc1577b0f0f99bbd2ecc380"
+  },
+  {
+    "path": "/tools/compress",
+    "width": 1366,
+    "fonts": [],
+    "heading": "ลดขนาด PDF",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 6,
+    "beforeSha256": "0431c94cb487a8be25e3659515e9407e81eb423207cc02c148963a6b6b9d4254",
+    "afterSha256": "0431c94cb487a8be25e3659515e9407e81eb423207cc02c148963a6b6b9d4254"
+  },
+  {
+    "path": "/tools/compress",
+    "width": 390,
+    "fonts": [],
+    "heading": "ลดขนาด PDF",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 6,
+    "beforeSha256": "67683b61f0521745a00a4a56fcca870c1f2690d172809cbf8e189f3097bf56ad",
+    "afterSha256": "67683b61f0521745a00a4a56fcca870c1f2690d172809cbf8e189f3097bf56ad"
+  },
+  {
+    "path": "/tools/images-to-pdf",
+    "width": 1366,
+    "fonts": [],
+    "heading": "รูปภาพ → PDF",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 6,
+    "beforeSha256": "d508fd37bf1b174705c3ab4093600da0f4ad76111069cbecbe176eaed488687d",
+    "afterSha256": "d508fd37bf1b174705c3ab4093600da0f4ad76111069cbecbe176eaed488687d"
+  },
+  {
+    "path": "/tools/images-to-pdf",
+    "width": 390,
+    "fonts": [],
+    "heading": "รูปภาพ → PDF",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 6,
+    "beforeSha256": "cf073992c69011b043215b9d8cba989b506351b1d85520388be2dd8f24f5377c",
+    "afterSha256": "cf073992c69011b043215b9d8cba989b506351b1d85520388be2dd8f24f5377c"
+  },
+  {
+    "path": "/ (unauthenticated)",
+    "width": 1366,
+    "fonts": [],
+    "heading": "ยินดีต้อนรับ",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 1,
+    "beforeSha256": "387cce4a485c54da1f4b22b475f99c430102b8d9fea9754887dfd907ced322d0",
+    "afterSha256": "387cce4a485c54da1f4b22b475f99c430102b8d9fea9754887dfd907ced322d0"
+  },
+  {
+    "path": "/ (unauthenticated)",
+    "width": 390,
+    "fonts": [],
+    "heading": "ยินดีต้อนรับ",
+    "body": "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+    "controls": 1,
+    "beforeSha256": "c9739c7bd0480541c1009b3577d70c69da8202c0b8ebe2bd4279cae031ff9640",
+    "afterSha256": "c9739c7bd0480541c1009b3577d70c69da8202c0b8ebe2bd4279cae031ff9640"
+  }
+]

@@ -1,6 +1,6 @@
-# Design system V1 · recommended specification for review
+# Design system V1 · Phase 2 presentation contract
 
-**Draft.** Keep V4 identity, light mode and task-first navigation. Optimize for Thai readability, explicit next actions and recovery without losing context. Use equivalent roles across core, staged and administrative screens. Allow density differences for different tasks only with evidence. [ADR-0007](../../adr/0007-unified-design-system.md) records scope. The only implemented trial values live in [candidate.css](../../../apps/web/tests/design-lab/candidate.css). This document describes their meaning. Nothing here approves a permanent value.
+**B accepted for the shared foundation.** [ADR-0007](../../adr/0007-unified-design-system.md) records the decision. [Foundation CSS](../../../apps/web/components/ui/foundation.css) defines the roles. Only Merge PDF intake opts in. The inventory below retains the Phase 1 rationale and describes future composition constraints. It grants no additional rollout authority.
 
 ## Layer and token inventory
 

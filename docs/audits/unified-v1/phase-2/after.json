@@ -1,0 +1,727 @@
+{
+  "browser": "151.0.7922.34",
+  "variant": "after",
+  "loads": [
+    {
+      "kind": "cold",
+      "cls": 0.0024356756572881857,
+      "lcp": 644,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 29900, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 26436, 26136]
+      ],
+      "resourceTransfer": 294046
+    },
+    {
+      "kind": "warm",
+      "cls": 0.0021785508758647046,
+      "lcp": 244,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 0, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 0, 26136]
+      ],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.003878876035511422,
+      "lcp": 540,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 29900, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 26436, 26136]
+      ],
+      "resourceTransfer": 294046
+    },
+    {
+      "kind": "warm",
+      "cls": 0.0021785508758647046,
+      "lcp": 144,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 0, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 0, 26136]
+      ],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.003878876035511422,
+      "lcp": 432,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 29900, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 26436, 26136]
+      ],
+      "resourceTransfer": 294046
+    },
+    {
+      "kind": "warm",
+      "cls": 0.0021785508758647046,
+      "lcp": 184,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 0, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 0, 26136]
+      ],
+      "resourceTransfer": 3687
+    }
+  ],
+  "screens": [
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "400", "normal", "2327.47px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "24px", "36px", "700", "normal", "36px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "52px", "52px", "4px 8px", "1px solid rgba(0, 0, 0, 0)", "14px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "600", "normal", "112.188px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "27.2px", "400", "normal", "48px", "48px", "4px 12px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [124, 126.1875, 44, 44],
+            [174, 126.1875, 44, 44],
+            [224, 126.1875, 44, 44]
+          ],
+          [
+            [124, 126.1875, 44, 44],
+            [174, 126.1875, 44, 44],
+            [224, 126.1875, 44, 44]
+          ],
+          [
+            [124, 154.234375, 44, 44],
+            [174, 154.234375, 44, 44],
+            [224, 154.234375, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 320,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-320-1x.png",
+      "sha256": "0c7337d322f36224618798dec849f5ccdac410f4e55d845e3eab7ef5071bfd7d"
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "400", "normal", "7206.17px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "48px", "72px", "700", "normal", "72px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "28px", "46.2px", "400", "normal", "92.375px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "123.594px", "96px", "8px 16px", "1px solid rgba(0, 0, 0, 0)", "14px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "600", "normal", "504.844px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "54.4px", "400", "normal", "96px", "96px", "8px 24px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [8, 522.84375, 72, 88],
+            [92, 522.84375, 72, 88],
+            [176, 522.84375, 72, 88]
+          ],
+          [
+            [8, 522.84375, 72, 88],
+            [92, 522.84375, 72, 88],
+            [176, 522.84375, 72, 88]
+          ],
+          [
+            [8, 522.84375, 72, 88],
+            [92, 522.84375, 72, 88],
+            [176, 522.84375, 72, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 320,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-320-2x.png",
+      "sha256": "72e33ec9c17d2d2c9e7c5d3eb8cd5d7f06c018ec8b996dc4556c3d2eff1e490d"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "400", "normal", "2103.09px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "24px", "36px", "700", "normal", "36px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "52px", "52px", "4px 8px", "1px solid rgba(0, 0, 0, 0)", "14px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "600", "normal", "84.1406px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "27.2px", "400", "normal", "48px", "48px", "4px 12px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [194, 98.140625, 44, 44],
+            [244, 98.140625, 44, 44],
+            [294, 98.140625, 44, 44]
+          ],
+          [
+            [194, 98.140625, 44, 44],
+            [244, 98.140625, 44, 44],
+            [294, 98.140625, 44, 44]
+          ],
+          [
+            [194, 126.1875, 44, 44],
+            [244, 126.1875, 44, 44],
+            [294, 126.1875, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-390-1x.png",
+      "sha256": "af30bc97e2fd5ab820f8e252980f22a6f4872460aae91a2298dd9d4cdf123bfb"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "400", "normal", "6236.89px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "48px", "72px", "700", "normal", "72px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "96px", "96px", "8px 16px", "1px solid rgba(0, 0, 0, 0)", "14px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "600", "normal", "448.75px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "54.4px", "400", "normal", "96px", "96px", "8px 24px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [30, 466.75, 88, 88],
+            [130, 466.75, 88, 88],
+            [230, 466.75, 88, 88]
+          ],
+          [
+            [30, 466.75, 88, 88],
+            [130, 466.75, 88, 88],
+            [230, 466.75, 88, 88]
+          ],
+          [
+            [30, 522.84375, 88, 88],
+            [130, 522.84375, 88, 88],
+            [230, 522.84375, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-390-2x.png",
+      "sha256": "01f93cc03f27e406271c0e75ab0aae4f4daf86f4ed9663af1df0c48f5fd79a5b"
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "400", "normal", "1614.86px", "auto", "32px 23.04px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "52px", "52px", "4px 22px", "1px solid rgba(0, 0, 0, 0)", "14px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "600", "normal", "56.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "27.2px", "400", "normal", "48px", "48px", "4px 12px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [465.9375, 12.046875, 44, 44],
+            [515.9375, 12.046875, 44, 44],
+            [565.9375, 12.046875, 44, 44]
+          ],
+          [
+            [465.9375, 12.046875, 44, 44],
+            [515.9375, 12.046875, 44, 44],
+            [565.9375, 12.046875, 44, 44]
+          ],
+          [
+            [465.9375, 12.046875, 44, 44],
+            [515.9375, 12.046875, 44, 44],
+            [565.9375, 12.046875, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 768,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-768-1x.png",
+      "sha256": "64e97f90d565a9403311dd0c4e03343399755583b5925467c45ede34b707ffab"
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "400", "normal", "4110.34px", "auto", "32px 23.04px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "96px", "96px", "8px 22px", "1px solid rgba(0, 0, 0, 0)", "14px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "600", "normal", "224.375px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "54.4px", "400", "normal", "96px", "96px", "8px 24px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [287.9375, 246.375, 88, 88],
+            [387.9375, 246.375, 88, 88],
+            [487.9375, 246.375, 88, 88]
+          ],
+          [
+            [287.9375, 246.375, 88, 88],
+            [387.9375, 246.375, 88, 88],
+            [487.9375, 246.375, 88, 88]
+          ],
+          [
+            [287.9375, 246.375, 88, 88],
+            [387.9375, 246.375, 88, 88],
+            [487.9375, 246.375, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 768,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-768-2x.png",
+      "sha256": "e8f148a74e994507309b16c6fa3f8c7ab3de5191a7cec0b54ff4d516d6fa438c"
+    },
+    {
+      "width": 1024,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "400", "normal", "1397.33px", "auto", "32px 30.72px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "48px", "48px", "4px 22px", "1px solid rgba(0, 0, 0, 0)", "10px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "600", "normal", "56.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "27.2px", "400", "normal", "48px", "48px", "4px 12px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [704.5625, 12.046875, 44, 44],
+            [754.5625, 12.046875, 44, 44],
+            [804.5625, 12.046875, 44, 44]
+          ],
+          [
+            [704.5625, 12.046875, 44, 44],
+            [754.5625, 12.046875, 44, 44],
+            [804.5625, 12.046875, 44, 44]
+          ],
+          [
+            [704.5625, 12.046875, 44, 44],
+            [754.5625, 12.046875, 44, 44],
+            [804.5625, 12.046875, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1024,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1024-1x.png",
+      "sha256": "8ca7a45257d4ade3f349d948d3610f8d44cc2b85ad0ddc74e7c17e6f29cea40c"
+    },
+    {
+      "width": 1024,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "400", "normal", "3455.59px", "auto", "32px 30.72px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "96px", "96px", "8px 22px", "1px solid rgba(0, 0, 0, 0)", "20px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "600", "normal", "168.281px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "54.4px", "400", "normal", "96px", "96px", "8px 24px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [522.5625, 190.28125, 88, 88],
+            [622.5625, 190.28125, 88, 88],
+            [722.5625, 190.28125, 88, 88]
+          ],
+          [
+            [522.5625, 190.28125, 88, 88],
+            [622.5625, 190.28125, 88, 88],
+            [722.5625, 190.28125, 88, 88]
+          ],
+          [
+            [522.5625, 190.28125, 88, 88],
+            [622.5625, 190.28125, 88, 88],
+            [722.5625, 190.28125, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1024,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1024-2x.png",
+      "sha256": "768005ff9e18d703baf82ca6da027406a63e36551168eaa064559b736b562391"
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "400", "normal", "1110.19px", "auto", "32px 40.98px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "48px", "48px", "4px 22px", "1px solid rgba(0, 0, 0, 0)", "10px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "600", "normal", "28.0469px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "27.2px", "400", "normal", "48px", "48px", "4px 12px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [846.0625, 6, 44, 44],
+            [896.0625, 6, 44, 44],
+            [946.0625, 6, 44, 44]
+          ],
+          [
+            [846.0625, 6, 44, 44],
+            [896.0625, 6, 44, 44],
+            [946.0625, 6, 44, 44]
+          ],
+          [
+            [846.0625, 6, 44, 44],
+            [896.0625, 6, 44, 44],
+            [946.0625, 6, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1366,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1366-1x.png",
+      "sha256": "22212b00e177a1e92440758257a10df861b380c1b76e373d267bf30c6e21210d"
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "400", "normal", "3193.25px", "auto", "32px 40.98px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "96px", "96px", "8px 22px", "1px solid rgba(0, 0, 0, 0)", "20px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "600", "normal", "224.375px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "54.4px", "400", "normal", "96px", "96px", "8px 24px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [664.0625, 80.1875, 88, 88],
+            [764.0625, 80.1875, 88, 88],
+            [864.0625, 80.1875, 88, 88]
+          ],
+          [
+            [664.0625, 80.1875, 88, 88],
+            [764.0625, 80.1875, 88, 88],
+            [864.0625, 80.1875, 88, 88]
+          ],
+          [
+            [664.0625, 80.1875, 88, 88],
+            [764.0625, 80.1875, 88, 88],
+            [864.0625, 80.1875, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1366,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1366-2x.png",
+      "sha256": "5fbd2233d419f293213680291d577e63eb30bc0e0ae2c484de786f906bddac6b"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "400", "normal", "1110.19px", "auto", "32px 43.2px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "48px", "48px", "4px 22px", "1px solid rgba(0, 0, 0, 0)", "10px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "600", "normal", "28.0469px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "27.2px", "400", "normal", "48px", "48px", "4px 12px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [915.625, 6, 44, 44],
+            [965.625, 6, 44, 44],
+            [1015.625, 6, 44, 44]
+          ],
+          [
+            [915.625, 6, 44, 44],
+            [965.625, 6, 44, 44],
+            [1015.625, 6, 44, 44]
+          ],
+          [
+            [915.625, 6, 44, 44],
+            [965.625, 6, 44, 44],
+            [1015.625, 6, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1440,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1440-1x.png",
+      "sha256": "7fb3e6dbb46aa600ae335ba44e9a34a103dfc3cf5c8fb9f08e02df462c5410b3"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "400", "normal", "2826.78px", "auto", "32px 43.2px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "96px", "96px", "8px 22px", "1px solid rgba(0, 0, 0, 0)", "20px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "600", "normal", "168.281px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "54.4px", "400", "normal", "96px", "96px", "8px 24px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [733.625, 52.140625, 88, 88],
+            [833.625, 52.140625, 88, 88],
+            [933.625, 52.140625, 88, 88]
+          ],
+          [
+            [733.625, 52.140625, 88, 88],
+            [833.625, 52.140625, 88, 88],
+            [933.625, 52.140625, 88, 88]
+          ],
+          [
+            [733.625, 52.140625, 88, 88],
+            [833.625, 52.140625, 88, 88],
+            [933.625, 52.140625, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1440,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1440-2x.png",
+      "sha256": "ac8a84824973d524662c1c8899d200d864d7fc512953860d3f76f5aa9f539bc3"
+    },
+    {
+      "width": 1649,
+      "height": 925,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "400", "normal", "1110.19px", "auto", "32px 46px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "48px", "48px", "4px 22px", "1px solid rgba(0, 0, 0, 0)", "10px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "17px", "28.05px", "600", "normal", "28.0469px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "16px", "27.2px", "400", "normal", "48px", "48px", "4px 12px", "1px solid rgb(119, 128, 153)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [1066, 6, 44, 44],
+            [1116, 6, 44, 44],
+            [1166, 6, 44, 44]
+          ],
+          [
+            [1066, 6, 44, 44],
+            [1116, 6, 44, 44],
+            [1166, 6, 44, 44]
+          ],
+          [
+            [1066, 6, 44, 44],
+            [1116, 6, 44, 44],
+            [1166, 6, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1649,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1649-1x.png",
+      "sha256": "79f491cb4440a4b2f404bd3766557a712906e1fcb6c7c528ec84b4836e60aa5e"
+    },
+    {
+      "width": 1649,
+      "height": 925,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "400", "normal", "2714.59px", "auto", "32px 46px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "96px", "96px", "8px 22px", "1px solid rgba(0, 0, 0, 0)", "20px", "rgb(255, 255, 255)", "rgb(85, 70, 232) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "34px", "56.1px", "600", "normal", "168.281px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Looped\", \"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, sans-serif", "32px", "54.4px", "400", "normal", "96px", "96px", "8px 24px", "1px solid rgb(119, 128, 153)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [884, 52.140625, 88, 88],
+            [984, 52.140625, 88, 88],
+            [1084, 52.140625, 88, 88]
+          ],
+          [
+            [884, 52.140625, 88, 88],
+            [984, 52.140625, 88, 88],
+            [1084, 52.140625, 88, 88]
+          ],
+          [
+            [884, 52.140625, 88, 88],
+            [984, 52.140625, 88, 88],
+            [1084, 52.140625, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1649,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/after-1649-2x.png",
+      "sha256": "73a8b55df52adb230090f569e6195b5335b5c32df6191755da90ea32f7dc936b"
+    }
+  ],
+  "fixtureNames": ["รายงาน_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf", "สรุปผล_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf", "ภาคผนวก_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf"]
+}
