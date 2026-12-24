@@ -94,6 +94,29 @@ class DiscoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             invoke()
 
+    def test_component_discovery_checks_latest_lane_and_reviewed_lineage(self):
+        from unittest.mock import patch, Mock
+        prior="5"*40
+        def git(*args):
+            if args[0]=="rev-list": return f"{SOURCE} {prior}\n".encode()
+            if args[0]=="rev-parse": return args[1][:40].encode()
+            return self.git(*args)
+        scope=Mock()
+        with patch.object(m.guard,"component_scope_module",return_value=scope), \
+             patch.object(m.guard,"reviewed_main") as review:
+            def invoke():
+                return m.discover(self.api,git,BASE,START,END,lambda:NOW,baseline=BASE,
+                     release_scope=m.guard.COMPONENT_SCOPE,product_bridge=BASE)
+            self.assertEqual(invoke()["artifact_id"],4)
+            self.assertEqual(review.call_args.args[:3],(BASE,prior,SOURCE))
+            self.assertTrue(review.call_args.kwargs["component"])
+            review.reset_mock()
+            scope.verify_component_git_trees.side_effect=[ValueError("not web"),frozenset({"api"})]
+            self.assertIsNone(invoke())
+            review.assert_not_called()
+            scope.verify_component_git_trees.side_effect=[ValueError("not web"),ValueError("not api")]
+            with self.assertRaises(ValueError): invoke()
+
     def test_unclassified_bridge_refused(self):
         with self.assertRaises(ValueError):
             m.discover(self.api,self.git,BASE,START,END,lambda:NOW)

@@ -213,6 +213,8 @@ def _reviewed_anchor(anchor, git, *, api=None, current=None, now=None):
 
 
 
+COMPONENT_SCOPE = "reviewed-component-v2"
+COMPONENT_ENROLLMENT_PREFIX = "reviewed-component:"
 PRODUCT_SCOPE = "reviewed-product-v1"
 PRODUCT_ENROLLMENT_PREFIX = "reviewed-product:"
 _PATH_PART = rb"(?!\.)[A-Za-z0-9_.@\[\]()-]+"
@@ -254,7 +256,14 @@ def verify_reviewed_child(child, current, start, now, git, api):
     reviewed_merge(pins, child, start, now, git, api, number=number, current=current)
 
 
-def reviewed_main(anchor, base, source, start, now, git, api, *, product=False):
+def component_scope_module():
+    spec = importlib.util.spec_from_file_location("pdf_component_scope", Path(__file__).with_name("pdf_component_scope.py"))
+    scope = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scope)
+    return scope
+
+
+def reviewed_main(anchor, base, source, start, now, git, api, *, product=False, component=False):
     """Explicit opt-in only. Check every edge since the approved main anchor."""
     need(all(OID.fullmatch(v) and v != "0"*40 for v in (anchor, base, source)))
     history = git("rev-list", "--reverse", "--parents", anchor+".."+source).splitlines()
@@ -264,7 +273,12 @@ def reviewed_main(anchor, base, source, start, now, git, api, *, product=False):
         need(len(edge) == 2 and edge[1] == previous.encode())
         child = edge[0].decode("ascii")
         need(OID.fullmatch(child) and child != previous)
-        (verify_web_product_delta if product else _radius_edge)(previous, child, git)
+        if component:
+            tree = lambda sha: git("rev-parse", sha+"^{tree}").strip().decode("ascii")
+            scope = component_scope_module()
+            scope.component_lineage_edge(tree(previous), tree(child), lambda t:scope.local_entries(git,t), "web", latest=child==source)
+        else:
+            (verify_web_product_delta if product else _radius_edge)(previous, child, git)
         verify_reviewed_child(child, source, start, now, git, api)
         previous = child
     need(history and history[-1].split() == [source.encode(), base.encode()])
@@ -339,7 +353,8 @@ def required_push_ci(source, api, *, require_web_smoke=False):
 def validate(env, event, git, now, api=None):
     base, source = env.get("PILOT_BASE", ""), env.get("GITHUB_SHA", "")
     product = base.startswith(PRODUCT_ENROLLMENT_PREFIX)
-    recurring = product or base.startswith("reviewed-main:")
+    component = base.startswith(COMPONENT_ENROLLMENT_PREFIX)
+    recurring = component or product or base.startswith("reviewed-main:")
     if recurring:
         anchor, base = base.split(":", 1)[1], event["before"]
     start, end = utc(env.get("PILOT_ISSUED_AT")), utc(env.get("PILOT_EXPIRES_AT"))
@@ -357,12 +372,12 @@ def validate(env, event, git, now, api=None):
          [source.encode("ascii"), base.encode("ascii")])
     if recurring:
         need(not any(env.get(k) for k in ('PILOT_EXACT_SOURCE', 'PILOT_PR_HEAD', 'PILOT_PR_TREE')))
-        if not product:
+        if not product and not component:
             _reviewed_anchor(anchor, git, api=api, current=source, now=now)
         # Product mode has a separately enrolled full source anchor. It
         # never derives or advances that anchor from incoming event fields.
-        reviewed_main(anchor, base, source, start, now, git, api, product=product)
-        return PRODUCT_SCOPE if product else "legacy-radius"
+        reviewed_main(anchor, base, source, start, now, git, api, product=product, component=component)
+        return COMPONENT_SCOPE if component else PRODUCT_SCOPE if product else "legacy-radius"
     projection = None
     if base == "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5" and env.get("PILOT_PR_TREE"):
         projection = _projection()
@@ -408,10 +423,10 @@ def main():
         return result.stdout
     api_get = api_reader()
     mode = validate(os.environ, event, git, datetime.now(timezone.utc), api_get)
-    if mode in ("merged-pr", "legacy-radius", PRODUCT_SCOPE):
+    if mode in ("merged-pr", "legacy-radius", PRODUCT_SCOPE, COMPONENT_SCOPE):
         deadline = time.monotonic() + 480
         while not required_push_ci(os.environ["GITHUB_SHA"], api_get,
-                                   require_web_smoke=(mode in ("legacy-radius", PRODUCT_SCOPE) or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE, "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5"))):
+                                   require_web_smoke=(mode in ("legacy-radius", PRODUCT_SCOPE, COMPONENT_SCOPE) or os.environ.get("PILOT_BASE") in (CI_RECOVERY_BASE, DEPENDENCY_BASE, API_RECOVERY_BASE, "ce124deb9e0ba0dc2ca62cf41a431833e12d46a5"))):
             need(time.monotonic() < deadline)
             time.sleep(30)
         validate(os.environ, event, git, datetime.now(timezone.utc), api_get)

@@ -118,7 +118,12 @@ elif [[ $# != 0 ]]; then
                 baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-tip \
                     "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${bridge:?}")"
             fi
-            if [[ -v PDFHUB_STAGE_RELEASE_SCOPE && "$baseline_source" == "$API_BASE" ]]; then
+            if [[ "${PDFHUB_STAGE_RELEASE_SCOPE:-}" == reviewed-component-v2 ]] &&
+                git merge-base --is-ancestor "$baseline_source" "${PDFHUB_STAGE_PRODUCT_BRIDGE:?reviewed component bridge required}"; then
+                bridge="$PDFHUB_STAGE_PRODUCT_BRIDGE"
+                [[ "$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-predecessor \
+                    "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "$bridge")" == "$baseline_source" ]] || die "Component bridge runtime predecessor differs"
+            elif [[ -v PDFHUB_STAGE_RELEASE_SCOPE && "$baseline_source" == "$API_BASE" ]]; then
                 bridge="${PDFHUB_STAGE_PRODUCT_BRIDGE:?reviewed Web tooling bridge required}"
             elif [[ -v PDFHUB_STAGE_API_BRIDGE && "$baseline_source" == "$API_BASE" ]]; then
                 bridge="$PDFHUB_STAGE_API_BRIDGE"

@@ -575,19 +575,31 @@ def _reviewed_web_bridge_kwargs():
     tree=os.environ.get("PDFHUB_STAGE_PRODUCT_BRIDGE_TREE")
     if not any(v is not None for v in (scope,tooling,tree)):
         return dict(api_bridge=api_bridge)
-    require(scope=="reviewed-product-v1" and os.environ.get("PDFHUB_STAGE_STANDING_DIGEST"),
+    require(scope in ("reviewed-product-v1","reviewed-component-v2") and os.environ.get("PDFHUB_STAGE_STANDING_DIGEST"),
             "Protected product Web bridge only")
     def git(*args):
         root=Path(__file__).resolve().parents[1]
         raw=subprocess.run(["/usr/bin/git","--no-replace-objects",*args],cwd=root,
                            check=True,stdout=subprocess.PIPE,timeout=20).stdout
-        require(0<len(raw)<=65536,"Invalid product Web Git evidence")
+        require(len(raw)<=65536 and (raw or args[:2]==("merge-base","--is-ancestor")),"Invalid product Web Git evidence")
         return raw
+    if scope=="reviewed-component-v2":
+        require(all(isinstance(v,str) and re.fullmatch(r"[a-f0-9]{40}",v) and v!="0"*40 for v in (tooling,tree)), "Invalid component bridge pins")
+        require(git("rev-parse",tooling+"^{tree}").strip()==tree.encode(), "Exact component bridge tree differs")
+        return dict(api_bridge=api_bridge,component_bridge=tooling,component_git=git)
     verify_web_product_tooling(api_bridge,tooling,tree,git)
     return dict(api_bridge=api_bridge,product_bridge=tooling)
 
 
-def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_bridge=None, product_bridge=None):
+def verify_component_web_bridge(tip, candidate, git):
+    """Separately pinned enrollment may advance source, never Web runtime."""
+    require(all(isinstance(v,str) and re.fullmatch(r"[a-f0-9]{40}",v) and v!="0"*40 for v in (tip,candidate)), "Invalid component bridge source")
+    git("merge-base","--is-ancestor",tip,candidate)
+    old,new=(git("rev-parse",sha+":apps/web").strip() for sha in (tip,candidate))
+    require(re.fullmatch(rb"[a-f0-9]{40}",old) and old==new, "Component bridge changes Web build context")
+
+
+def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_bridge=None, product_bridge=None, component_bridge=None, component_git=None):
     """Verify the builder's signed history up to the separately enrolled bridge.
 
     This is only publication provenance. The receiver has to establish the
@@ -629,17 +641,23 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_
              wrapper_digest=value["source_wrapper_digest"],baseline_api_image=api_image,
              baseline_web_receipt=api_web_receipt)
         return True
+    def component_edge(tip, candidate):
+        if component_bridge is None or candidate!=component_bridge:
+            return False
+        require(callable(component_git),"Missing independently pinned component bridge")
+        verify_component_web_bridge(tip["source"],candidate,component_git)
+        return True
     tip=web_anchor()
     seen={k:{v} for k,v in tip.items()}
     while tip["source"]!=bridge:
-        if bridge is not None and bridge in (api_bridge,product_bridge) and api_edge(tip,bridge):
+        if bridge is not None and (component_edge(tip,bridge) or (bridge in (api_bridge,product_bridge) and api_edge(tip,bridge))):
             return tip
         marker=output/("web-next-build-"+tip["source"]+".attempt.json")
         if bridge is None and not os.path.lexists(marker):
             break
         reservation=json.loads(read(marker))
         if tip == web_anchor() and first_bridge is not None:
-            require(reservation["bridge"] == first_bridge, "Unexpected first tooling bridge")
+            require(reservation["bridge"] == first_bridge or component_edge(tip,reservation["bridge"]), "Unexpected first tooling bridge")
         source=reservation["source"]
         require(set(reservation)=={"kind","baseline","bridge","source","run_id","artifact_id",
                                    "wrapper_digest","deployment_authorized"}
@@ -648,7 +666,7 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_
                 and reservation["kind"]=="rcat.pdfhub.web.next-build.attempt.v1"
                 and reservation["baseline"]==tip["source"] and reservation["deployment_authorized"] is False
                 and re.fullmatch(r"[0-9a-f]{40}",source) and source not in seen["source"]
-                and (tip==web_anchor() or reservation["bridge"]==tip["source"] or api_edge(tip,reservation["bridge"])),
+                and (tip==web_anchor() or reservation["bridge"]==tip["source"] or api_edge(tip,reservation["bridge"]) or component_edge(tip,reservation["bridge"])),
                 "Broken Web build history")
         candidates=[p for p in output.iterdir() if re.fullmatch(
             "pdfhub-stage-web-"+source[:12]+"-[A-Za-z0-9]{6,32}",p.name)]

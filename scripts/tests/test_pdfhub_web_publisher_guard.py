@@ -62,6 +62,18 @@ class PublisherTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check()
 
+    def test_component_enrollment_is_distinct_from_legacy(self):
+        from unittest.mock import patch
+        self.env["PILOT_BASE"] = "reviewed-component:"+BASE
+        with patch.object(guard,"reviewed_main") as review:
+            self.assertEqual(self.check(),guard.COMPONENT_SCOPE)
+            review.assert_called_once_with(BASE, BASE, SOURCE,
+                guard.utc(self.env["PILOT_ISSUED_AT"]), NOW, self.git, None,
+                product=False, component=True)
+        self.env["PILOT_PR_TREE"] = SOURCE
+        with self.assertRaises(ValueError):
+            self.check()
+
     def test_exact_pilot(self):
         self.assertEqual(self.check(), "legacy-radius")
 
