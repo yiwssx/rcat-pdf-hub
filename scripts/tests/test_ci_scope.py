@@ -43,6 +43,10 @@ class ScopeTests(unittest.TestCase):
                 selected = mod.classify([path])
                 self.assertEqual({lane for lane, run in selected.items() if run}, {"frontend", "ops"})
 
+    def test_api_publication_repair_runs_backend_and_ops(self):
+        selected = mod.classify(["scripts/pdfhub-api-publisher-guard.py"])
+        self.assertEqual({lane for lane, run in selected.items() if run}, {"backend", "ops"})
+
     def test_converter_change_requires_gotenberg(self):
         r = mod.classify(["ops/gotenberg/Dockerfile"])
         self.assertTrue(r["gotenberg"])
