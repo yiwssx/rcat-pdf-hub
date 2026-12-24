@@ -35,6 +35,17 @@ class PublisherTests(unittest.TestCase):
             self.assertEqual([x.args[:2] for x in scope.call_args_list],[(A,B),(B,C)])
             self.assertEqual([x.args[:2] for x in review.call_args_list],[(B,C),(C,C)])
 
+    def test_component_anchor_uses_new_gate_only_after_explicit_enrollment(self):
+        with patch.object(guard,"verify_component_git_trees") as scope, \
+             patch.object(guard,"verify_processing_git_trees") as legacy, \
+             patch.object(guard._web,"verify_reviewed_child") as review:
+            env=self.env|{"API_PUBLISHER_BASE":"reviewed-component:"+A}
+            self.assertEqual(guard.validate(env,self.event,self.git,None,NOW),(C,C))
+            self.assertEqual([(x.args[0],x.args[1],x.args[3]) for x in scope.call_args_list],
+                             [(A,B,"api"),(B,C,"api")])
+            legacy.assert_not_called()
+            self.assertEqual([x.args[:2] for x in review.call_args_list],[(B,C),(C,C)])
+
     def test_wrong_actor_rerun_or_expiry_denied_before_review(self):
         with patch.object(guard._web,"verify_reviewed_child") as review:
             for k,v in (("GITHUB_ACTOR_ID","5"),("GITHUB_RUN_ATTEMPT","2"),
