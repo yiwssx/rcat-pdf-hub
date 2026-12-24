@@ -256,6 +256,13 @@ def verify_reviewed_child(child, current, start, now, git, api):
     reviewed_merge(pins, child, start, now, git, api, number=number, current=current)
 
 
+def component_scope_module():
+    spec = importlib.util.spec_from_file_location("pdf_component_scope", Path(__file__).with_name("pdf_component_scope.py"))
+    scope = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scope)
+    return scope
+
+
 def reviewed_main(anchor, base, source, start, now, git, api, *, product=False, component=False):
     """Explicit opt-in only. Check every edge since the approved main anchor."""
     need(all(OID.fullmatch(v) and v != "0"*40 for v in (anchor, base, source)))
@@ -268,9 +275,7 @@ def reviewed_main(anchor, base, source, start, now, git, api, *, product=False, 
         need(OID.fullmatch(child) and child != previous)
         if component:
             tree = lambda sha: git("rev-parse", sha+"^{tree}").strip().decode("ascii")
-            spec = importlib.util.spec_from_file_location("pdf_component_scope", Path(__file__).with_name("pdf_component_scope.py"))
-            scope = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(scope)
+            scope = component_scope_module()
             scope.component_lineage_edge(tree(previous), tree(child), lambda t:scope.local_entries(git,t), "web", latest=child==source)
         else:
             (verify_web_product_delta if product else _radius_edge)(previous, child, git)
