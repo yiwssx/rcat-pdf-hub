@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 from pydantic import ValidationError
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DictionaryObject, NameObject
 import pytest
 from reportlab.pdfgen.canvas import Canvas
 
@@ -46,6 +47,58 @@ def test_real_pdf_selection_preserves_correct_page_contents(
     for n, page in zip(expected, result.pages):
         assert f"Unique source page {n}" in (page.extract_text() or "")
 
+
+def test_real_page_selection_removes_links_to_deleted_pages(tmp_path):
+    source = tmp_path / "linked.pdf"
+    canvas = Canvas(str(source), pagesize=(250, 160))
+    canvas.bookmarkPage("first")
+    canvas.drawString(28, 90, "Unique source page 1")
+    canvas.linkRect("keep", "second", (10, 10, 40, 30))
+    canvas.linkRect("remove", "third", (50, 10, 80, 30))
+    canvas.linkURL("https://example.org", (90, 10, 120, 30))
+    canvas.showPage()
+    for number, name in ((2, "second"), (3, "third")):
+        canvas.bookmarkPage(name)
+        canvas.drawString(28, 90, f"Unique source page {number}")
+        canvas.showPage()
+    canvas.save()
+    before = source.read_bytes()
+
+    # The same source has direct destinations and an internal GoTo action.
+    writer = PdfWriter(clone_from=str(source))
+    removed = writer.pages[0]["/Annots"][1].get_object()
+    removed[NameObject("/A")] = DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): removed.pop("/Dest"),
+    })
+    action_source = tmp_path / "action.pdf"
+    writer.write(str(action_source))
+    action_before = action_source.read_bytes()
+
+    for index, item in enumerate((source, action_source)):
+        output = tmp_path / f"selected-{index}.pdf"
+        select_pdf_pages(item, output, operation="delete", pages=[3])
+        result = PdfReader(str(output), strict=True)
+        assert len(result.pages) == 2
+        annotations = [ref.get_object() for ref in result.pages[0]["/Annots"]]
+        assert len(annotations) == 2
+        direct, external = annotations
+        assert direct["/Dest"][0] == result.pages[1].indirect_reference
+        assert external["/A"]["/URI"] == "https://example.org"
+        assert "Unique source page 2" in result.pages[1].extract_text()
+
+        reordered = tmp_path / f"reordered-{index}.pdf"
+        select_pdf_pages(item, reordered, operation="reorder", pages=[3, 1, 2])
+        result = PdfReader(str(reordered), strict=True)
+        annotations = [ref.get_object() for ref in result.pages[1]["/Annots"]]
+        assert len(annotations) == 3
+        assert annotations[0]["/Dest"][0] == result.pages[2].indirect_reference
+        target = annotations[1]["/Dest"] if index == 0 else annotations[1]["/A"]["/D"]
+        assert target[0] == result.pages[0].indirect_reference
+        assert annotations[2]["/A"]["/URI"] == "https://example.org"
+
+    assert source.read_bytes() == before
+    assert action_source.read_bytes() == action_before
 
 @pytest.mark.parametrize("operation,pages", [
     ("delete", [1, 1]), ("delete", [0]), ("delete", [5]),
