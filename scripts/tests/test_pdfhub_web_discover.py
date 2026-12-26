@@ -111,10 +111,10 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(review.call_args.args[:3],(BASE,prior,SOURCE))
             self.assertTrue(review.call_args.kwargs["component"])
             review.reset_mock()
-            scope.verify_component_git_trees.side_effect=[ValueError("not web"),frozenset({"api"})]
+            scope.component_lineage_edge.side_effect=[ValueError("not web"),frozenset({"api"})]
             self.assertIsNone(invoke())
             review.assert_not_called()
-            scope.verify_component_git_trees.side_effect=[ValueError("not web"),ValueError("not api")]
+            scope.component_lineage_edge.side_effect=[ValueError("not web"),ValueError("not api")]
             with self.assertRaises(ValueError): invoke()
 
     def test_unclassified_bridge_refused(self):

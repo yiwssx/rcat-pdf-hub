@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone, timedelta
 
 from pdf_api_recurring_scope import OID, verify_processing_git_trees
-from pdf_component_scope import component_lineage_edge
+from pdf_component_scope import component_lineage_edge, EXACT_448
 
 _spec = importlib.util.spec_from_file_location(
     "pdfhub_web_publisher_guard", Path(__file__).with_name("pdfhub-web-publisher-guard.py"))
@@ -109,13 +109,22 @@ def validate(env, event, git, api, now):
         _web.need(len(edge)==2 and edge[1]==previous.encode())
         child=edge[0].decode("ascii")
         _web.need(OID.fullmatch(child) and child != "0"*40)
+        exact = False
         if component:
-            component_lineage_edge(tree(previous),tree(child),lambda t:git_entries(git,t),"api",latest=child==source)
+            edge_scope = component_lineage_edge(
+                tree(previous),tree(child),lambda t:git_entries(git,t),"api",latest=child==source,exact_revision=anchor!=_web.EXACT_448_PRE_TOOLING)
+            exact = edge_scope == EXACT_448
         elif previous == FAILED_SOURCE:
             verify_publication_repair(child, git, api)
         else:
             verify_processing_git_trees(tree(previous),tree(child),lambda t:git_entries(git,t))
-        _web.verify_reviewed_child(child,source,start,now,git,api)
+        if exact:
+            _web.verify_exact_448_anchor(anchor,git)
+            _web.need(child != source)
+            _web.verify_reviewed_child(child,source,start,now,git,api,expected_number=448)
+            _web.need(_web.required_push_ci(child,api,require_web_smoke=True))
+        else:
+            _web.verify_reviewed_child(child,source,start,now,git,api)
         previous=child
     return source, tree(source)
 

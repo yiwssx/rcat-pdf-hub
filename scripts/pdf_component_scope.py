@@ -96,7 +96,33 @@ def local_entries(git, oid):
     return result
 
 
-def component_lineage_edge(parent, source, entries, lane, *, latest):
+# One reviewed Web-only Phase 2 transition (#448). Full root tree changes
+# outside these exact apps/docs projections remain prohibited. The caller
+# must bind the associated owner-merged PR #448 and exact push CI.
+EXACT_448 = frozenset({"exact-reviewed-web-pr-448"})
+_448_OLD_APPS = "9eb6be6a1be8b7d2fb6bad2f6e54316c69690eab"
+_448_NEW_APPS = "8b09a9d3a22ad21473901d86eabafd5ef4c988b2"
+_448_OLD_DOCS = "6b28f0f1716541c44aaf65743a219423ffd4017c"
+_448_NEW_DOCS = "7cf8691515a16511e913d18fd5bf21aad92ddd86"
+
+def exact_448_projection(parent, source, entries):
+    """Exact changed subtrees only; no standalone release authority."""
+    if not all(type(x) is str and OID.fullmatch(x) and x != "0"*40
+               for x in (parent, source)) or parent == source:
+        raise ValueError("Invalid exact Web projection identity")
+    old, new = entries(parent), entries(source)
+    if type(old) is not dict or type(new) is not dict or old.keys() != new.keys():
+        raise ValueError("Unexpected root entries")
+    if {name for name in old if old[name] != new[name]} != {"apps", "docs"}:
+        raise ValueError("Unexpected exact Web projection delta")
+    expected = [(("040000", "tree"), x) for x in (
+        _448_OLD_APPS, _448_NEW_APPS, _448_OLD_DOCS, _448_NEW_DOCS)]
+    if [old["apps"], new["apps"], old["docs"], new["docs"]] != expected:
+        raise ValueError("Exact reviewed Web/docs projection differs")
+    return EXACT_448
+
+
+def component_lineage_edge(parent, source, entries, lane, *, latest, exact_revision=False):
     """The most recent edge must be an ordinary target-lane change.
 
     Earlier other-lane edges must independently pass that lane's exact-tree
@@ -105,6 +131,11 @@ def component_lineage_edge(parent, source, entries, lane, *, latest):
     try:
         return verify_component_git_trees(parent, source, entries, lane)
     except ValueError:
+        if exact_revision is True and (lane == "web" or not latest):
+            try:
+                return exact_448_projection(parent, source, entries)
+            except ValueError:
+                pass
         if latest:
             raise
         other = "web" if lane == "api" else "api"
