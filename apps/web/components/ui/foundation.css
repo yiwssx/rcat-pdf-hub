@@ -1,0 +1,196 @@
+/* Lazy by glyph use. Keep both OFL subsets in the web Docker build context. */
+@font-face {
+  font-family: "RCAT Looped";
+  src: url("./fonts/noto-sans-thai-looped-thai-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0E01-0E5B;
+}
+@font-face {
+  font-family: "RCAT Looped";
+  src: url("./fonts/noto-sans-thai-looped-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+
+/* Only opted-in subtrees use the V1 contract. Unlayered on purpose: globals.css
+ * sets unlayered font: inherit on native controls, above Tailwind utilities. */
+[data-rcat-ui="v1"] {
+  --rcat-family: "RCAT Looped", "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
+  --rcat-body: 1.0625rem;
+  --rcat-control: 1rem;
+  --rcat-meta: .875rem;
+  --rcat-title: 2rem;
+  --rcat-section: 1.25rem;
+  --rcat-leading: 1.65;
+  --rcat-heading-leading: 1.5;
+  --rcat-field-leading: 1.7;
+  --rcat-regular: 400;
+  --rcat-semibold: 600;
+  --rcat-bold: 700;
+
+  --rcat-ink: var(--v4-text);
+  --rcat-support: #49556e;
+  --rcat-canvas: var(--v4-canvas);
+  --rcat-surface: var(--v4-surface);
+  --rcat-divider: var(--v4-border);
+  --rcat-edge: #778099;
+  --rcat-action: var(--v4-accent);
+  --rcat-on-action: var(--v4-surface);
+  --rcat-hover: #4335c5;
+  --rcat-pressed: #30249e;
+  --rcat-selected: var(--v4-accent-pale);
+  --rcat-disabled: var(--v4-border);
+  --rcat-focus: #1947ac;
+  --rcat-info: var(--rcat-focus);
+  --rcat-success: #17634e;
+  --rcat-warning: #854400;
+  --rcat-error: #a51b31;
+  --rcat-destructive: var(--rcat-error);
+  --rcat-overlay: rgb(18 27 49 / 50%);
+
+  --rcat-unit: .25rem;
+  --rcat-space-2: calc(2 * var(--rcat-unit));
+  --rcat-space-3: calc(3 * var(--rcat-unit));
+  --rcat-space-4: calc(4 * var(--rcat-unit));
+  --rcat-space-6: calc(6 * var(--rcat-unit));
+  --rcat-panel-gap: var(--rcat-space-4);
+  --rcat-gutter: var(--rcat-space-6);
+  --rcat-panel-padding: .875rem;
+  --rcat-container: 83.75rem;
+  --rcat-columns: minmax(0, 1fr);
+  --rcat-target: max(44px, 2.75rem);
+  --rcat-control-height: max(44px, 3rem);
+  --rcat-large-height: max(44px, 3.25rem);
+  --rcat-icon: 1.25em;
+  --rcat-check: 1.25rem;
+  --rcat-radius-control: .625rem;
+  --rcat-radius-panel: var(--v4-radius);
+  --rcat-elevation: var(--v4-shadow);
+  --rcat-stroke: 1px;
+  --rcat-ring: 3px solid var(--rcat-focus);
+  --rcat-ring-offset: 2px;
+
+  font: var(--rcat-regular) var(--rcat-body)/var(--rcat-leading) var(--rcat-family);
+  color: var(--rcat-ink);
+  font-synthesis: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (width <= theme(--breakpoint-rcat-compact)) {
+  [data-rcat-ui="v1"] {
+    --rcat-title: 1.5rem;
+    --rcat-gutter: var(--rcat-space-3);
+    --rcat-panel-padding: var(--rcat-space-2);
+  }
+}
+@media (width > theme(--breakpoint-rcat-wide)) {
+  [data-rcat-ui="v1"] { --rcat-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+
+[data-rcat-ui="v1"] .rcatContainer {
+  max-inline-size: var(--rcat-container);
+  margin-inline: auto;
+  padding: var(--rcat-gutter);
+  background: var(--rcat-surface);
+}
+[data-rcat-ui="v1"] :is(h1, h2) {
+  font: var(--rcat-bold) var(--rcat-section)/var(--rcat-heading-leading) var(--rcat-family);
+  letter-spacing: normal;
+}
+[data-rcat-ui="v1"] h1 { font-size: var(--rcat-title); }
+[data-rcat-ui="v1"] small { font-size: var(--rcat-meta); }
+[data-rcat-ui="v1"] .rcatLabel {
+  font: var(--rcat-semibold) var(--rcat-control)/var(--rcat-leading) var(--rcat-family);
+}
+
+/* Class markers follow the CVA variant through Radix Slot as well as button. */
+[data-rcat-ui="v1"] :is(button.rcatButton, a.rcatButton, input.rcatInput) {
+  box-sizing: border-box;
+  font: var(--rcat-semibold) var(--rcat-control)/var(--rcat-leading) var(--rcat-family);
+  letter-spacing: normal;
+  min-height: var(--rcat-control-height);
+  height: auto;
+  border-radius: var(--rcat-radius-control);
+  transition: none;
+}
+[data-rcat-ui="v1"] .rcatButton {
+  min-width: var(--rcat-target);
+  max-width: 100%;
+  padding: var(--rcat-unit) var(--rcat-space-4);
+  gap: var(--rcat-space-2);
+  white-space: normal;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  color: var(--rcat-on-action);
+  background: var(--rcat-action);
+  border: var(--rcat-stroke) solid transparent;
+}
+[data-rcat-ui="v1"] .rcatButton.rcatSmall {
+  min-height: var(--rcat-target);
+  padding-inline: var(--rcat-space-3);
+}
+[data-rcat-ui="v1"] .rcatButton.rcatLarge {
+  min-height: var(--rcat-large-height);
+  padding-inline: var(--rcat-space-6);
+}
+[data-rcat-ui="v1"] .rcatButton.rcatIcon {
+  min-height: var(--rcat-target);
+  min-width: 44px;
+  width: var(--rcat-target);
+  padding: 0;
+}
+[data-rcat-ui="v1"] .rcatButton svg {
+  width: var(--rcat-icon);
+  height: var(--rcat-icon);
+  flex: none;
+}
+[data-rcat-ui="v1"] .rcatButton:is(.rcatOutline, .rcatGhost) {
+  color: var(--rcat-ink);
+  background: var(--rcat-surface);
+}
+[data-rcat-ui="v1"] .rcatButton.rcatOutline { border-color: var(--rcat-edge); }
+[data-rcat-ui="v1"] .rcatButton.rcatGhost { background: transparent; }
+[data-rcat-ui="v1"] .rcatButton.rcatDestructive { background: var(--rcat-destructive); }
+[data-rcat-ui="v1"] .rcatButton:where(:hover, :active) {
+  filter: none;
+  background: var(--rcat-hover);
+}
+[data-rcat-ui="v1"] .rcatButton:is(.rcatOutline, .rcatGhost):where(:hover, [aria-pressed="true"]) {
+  color: var(--rcat-action);
+  background: var(--rcat-selected);
+}
+[data-rcat-ui="v1"] .rcatButton[aria-pressed="true"]:enabled {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+[data-rcat-ui="v1"] .rcatButton.rcatDestructive:hover { filter: brightness(.9); }
+[data-rcat-ui="v1"] .rcatButton:not(:disabled):active {
+  color: var(--rcat-on-action);
+  background: var(--rcat-pressed);
+}
+
+[data-rcat-ui="v1"] input.rcatInput {
+  padding: var(--rcat-unit) var(--rcat-space-3);
+  font-weight: var(--rcat-regular);
+  line-height: var(--rcat-field-leading);
+  color: var(--rcat-ink);
+  background: var(--rcat-surface);
+  border: var(--rcat-stroke) solid var(--rcat-edge);
+}
+[data-rcat-ui="v1"] .rcatInput::placeholder { color: var(--rcat-support); }
+[data-rcat-ui="v1"] .rcatInput[aria-invalid="true"] { border-color: var(--rcat-error); }
+[data-rcat-ui="v1"] :is(.rcatButton, .rcatInput):disabled {
+  color: var(--rcat-support);
+  background: var(--rcat-disabled);
+  opacity: 1;
+  cursor: not-allowed;
+}
+[data-rcat-ui="v1"] :is(.rcatButton, .rcatInput, a, input):focus-visible {
+  outline: var(--rcat-ring);
+  outline-offset: var(--rcat-ring-offset);
+  box-shadow: none;
+}

@@ -1,0 +1,534 @@
+{
+  "browser": "151.0.7922.34",
+  "variant": "before",
+  "loads": [
+    {
+      "kind": "cold",
+      "cls": 0.0037567208954457083,
+      "lcp": 516,
+      "fonts": [],
+      "resourceTransfer": 234321
+    },
+    {
+      "kind": "warm",
+      "cls": 0.0037567208954457083,
+      "lcp": 160,
+      "fonts": [],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.0037567208954457083,
+      "lcp": 896,
+      "fonts": [],
+      "resourceTransfer": 234321
+    },
+    {
+      "kind": "warm",
+      "cls": 0.0037567208954457083,
+      "lcp": 640,
+      "fonts": [],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.0037567208954457083,
+      "lcp": 376,
+      "fonts": [],
+      "resourceTransfer": 234321
+    },
+    {
+      "kind": "warm",
+      "cls": 0.0037567208954457083,
+      "lcp": 616,
+      "fonts": [],
+      "resourceTransfer": 3687
+    }
+  ],
+  "screens": [
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "17px",
+            "26.35px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "42px",
+            "56.7px",
+            "700",
+            "-0.63px"
+          ],
+          ".v3RecentFile small": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "12px",
+            "18.6px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "900",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "700",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              930.0625,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              954.5625,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              930.0625,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              954.5625,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              930.0625,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              954.5625,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ]
+        ],
+        "width": 1366,
+        "faces": [
+          {
+            "familyName": "Liberation Sans",
+            "postScriptName": "LiberationSans-Bold",
+            "isCustomFont": false,
+            "glyphCount": 43
+          },
+          {
+            "familyName": "Noto Sans Thai",
+            "postScriptName": "NotoSansThai-Bold",
+            "isCustomFont": false,
+            "glyphCount": 52
+          }
+        ]
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "17px",
+            "26.35px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "30px",
+            "40.5px",
+            "700",
+            "-0.45px"
+          ],
+          ".v3RecentFile small": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "12px",
+            "18.6px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "900",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "700",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              262,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              286.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              262,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              286.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              262,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              286.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ]
+        ],
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Liberation Sans",
+            "postScriptName": "LiberationSans-Bold",
+            "isCustomFont": false,
+            "glyphCount": 49
+          },
+          {
+            "familyName": "Noto Sans Thai",
+            "postScriptName": "NotoSansThai-Bold",
+            "isCustomFont": false,
+            "glyphCount": 77
+          }
+        ]
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "17px",
+            "26.35px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "30px",
+            "40.5px",
+            "700",
+            "-0.45px"
+          ],
+          ".v3RecentFile small": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "12px",
+            "18.6px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "900",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "700",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              262,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              286.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              262,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              286.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              262,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              286.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ]
+        ],
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Liberation Sans",
+            "postScriptName": "LiberationSans-Bold",
+            "isCustomFont": false,
+            "glyphCount": 49
+          },
+          {
+            "familyName": "Noto Sans Thai",
+            "postScriptName": "NotoSansThai-Bold",
+            "isCustomFont": false,
+            "glyphCount": 77
+          }
+        ]
+      }
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "17px",
+            "26.35px",
+            "400",
+            "normal"
+          ],
+          "h1": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "30px",
+            "40.5px",
+            "700",
+            "-0.45px"
+          ],
+          ".v3RecentFile small": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "12px",
+            "18.6px",
+            "400",
+            "normal"
+          ],
+          ".v3IntakeNextAction": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "900",
+            "normal"
+          ],
+          ".v3IntakeReview strong": [
+            "\"Noto Sans Thai\", \"Leelawadee UI\", Tahoma, Arial, sans-serif",
+            "14px",
+            "21.7px",
+            "700",
+            "normal"
+          ]
+        },
+        "rows": [
+          [
+            [
+              192,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              216.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              192,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              216.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ],
+          [
+            [
+              192,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              216.5,
+              7,
+              24.5,
+              32.34375
+            ],
+            [
+              7,
+              49.34375,
+              38,
+              32.34375
+            ]
+          ]
+        ],
+        "width": 320,
+        "faces": [
+          {
+            "familyName": "Liberation Sans",
+            "postScriptName": "LiberationSans-Bold",
+            "isCustomFont": false,
+            "glyphCount": 47
+          },
+          {
+            "familyName": "Noto Sans Thai",
+            "postScriptName": "NotoSansThai-Bold",
+            "isCustomFont": false,
+            "glyphCount": 67
+          }
+        ]
+      }
+    }
+  ]
+}
