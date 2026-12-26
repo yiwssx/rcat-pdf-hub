@@ -1119,8 +1119,11 @@ def _replace_healthy_api(machine, *, recurring=None):
         _api_write(root/names[2],override)
         target=prefix+("-f",str(root/names[2]))
         _docker(*target,"config","--quiet",env=env)
-        _docker(*target,"up","--detach","--no-deps","--no-build","--pull","never",*API_SERVICES,
-                timeout=210,env=env)
+        # The unchanged Web root may respond while the newly created API is
+        # still starting. Use the same bounded Compose health wait as initial
+        # Stage deployment; retain the independent exact inventory checks.
+        _docker(*target,"up","--detach","--no-deps","--no-build","--pull","never",
+                "--wait","--wait-timeout","180",*API_SERVICES,timeout=210,env=env)
         _wait_web()
         after=_web_repair_inventory(new)
         verify_api_replaced(before,after)

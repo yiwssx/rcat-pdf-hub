@@ -148,6 +148,57 @@ class RecurringApiTests(unittest.TestCase):
                 runtime.settle_recurring_healthy_api(self.machine,q["source"])
             smoke.assert_called_once_with("fixture")
 
+    def test_recurring_replacement_waits_for_api_health_before_independent_inventory(self):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            q,slot,docker=self._execute_fixture(stack)
+            inventory=runtime._web_repair_inventory
+            observations=iter(inventory.side_effect)
+            ready=False
+            def compose(*args,**kwargs):
+                nonlocal ready
+                if "up" in args:
+                    ready=("--wait" in args and "--wait-timeout" in args
+                           and args[args.index("--wait-timeout")+1]=="180")
+                return ""
+            def inspect(plan):
+                result=next(observations)
+                if plan["services"]["api"]["image"]==q["manifest"] and not ready:
+                    raise runtime.StageError("Healthy dependency differs")
+                return result
+            docker.side_effect=compose
+            inventory.side_effect=inspect
+            result=runtime.replace_recurring_healthy_api(self.machine,q,lambda _:True)
+            self.assertEqual(result["status"],"healthy")
+            up=[call for call in docker.call_args_list if "up" in call.args]
+            self.assertEqual(len(up),1)
+            self.assertEqual(up[0].args[-4:],runtime.API_SERVICES)
+            self.assertIn("--no-deps",up[0].args)
+            self.assertIn("--no-build",up[0].args)
+            self.assertEqual(up[0].args[up[0].args.index("--pull")+1],"never")
+            self.assertEqual(up[0].kwargs["timeout"],210)
+            self.assertTrue((slot/"consumed.json").exists())
+            self.assertFalse((slot/"accepted.json").exists())
+
+    def test_recurring_compose_wait_failure_does_not_replay_or_accept(self):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            q,slot,docker=self._execute_fixture(stack)
+            def compose(*args,**kwargs):
+                if "up" in args:
+                    raise runtime.StageError("simulated compose wait timeout")
+                return ""
+            docker.side_effect=compose
+            with self.assertRaises(runtime.StageError):
+                runtime.replace_recurring_healthy_api(self.machine,q,lambda _:True)
+            self.assertTrue((slot/"consumed.json").exists())
+            self.assertTrue((slot/"override.json").exists())
+            self.assertFalse((slot/"accepted.json").exists())
+            count=docker.call_count
+            with self.assertRaises(runtime.StageError):
+                runtime.replace_recurring_healthy_api(self.machine,q,lambda _:True)
+            self.assertEqual(docker.call_count,count)
+
     def test_failed_smoke_preserves_terminal_marker_and_cannot_retry(self):
         from contextlib import ExitStack
         with ExitStack() as stack:
