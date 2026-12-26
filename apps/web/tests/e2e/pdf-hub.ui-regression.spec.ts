@@ -300,7 +300,7 @@ test("UI-A3 Merge CTA focus is unobscured when reversing at 200% desktop", async
     "รายงานผลการจัดทำโครงการและรายละเอียดประกอบการตรวจรับ_๑.pdf",
     "ภาคผนวกข้อมูลสำหรับการตรวจสอบรายการเอกสาร_๒.pdf",
     "เอกสารประกอบการเรียนการสอนและประเมินผล_๓.pdf",
-  ].map((original_name, index) => ({
+  ].concat(Array.from({length: 5}, (_, i) => `เอกสารประกอบการตรวจรับและรายละเอียด_ส่วนที่${i+4}.pdf`)).map((original_name, index) => ({
     id: `file-pdf-${index + 1}`, original_name, content_type: "application/pdf", size: 4096,
     sha256: "a".repeat(64), created_at: "2026-08-31T08:00:00Z", expires_at: null, source_system: "smoke-test",
   }));
@@ -314,6 +314,16 @@ test("UI-A3 Merge CTA focus is unobscured when reversing at 200% desktop", async
   await next.focus();
   await page.keyboard.press("Tab");
   await expect(moveDown).toBeFocused();
+  // Scroll the review list while focus remains on its first action, as a keyboard user may do.
+  await next.evaluate(el => {
+    const topbar = document.querySelector(".v4Topbar")!;
+    for (let pass = 0; pass < 4; pass++) {
+      window.scrollBy(0, el.getBoundingClientRect().top - topbar.getBoundingClientRect().bottom + 12);
+    }
+  });
+  await expect(moveDown).toBeFocused();
+  const obscuredBefore = await next.evaluate(el => el.getBoundingClientRect().top < document.querySelector(".v4Topbar")!.getBoundingClientRect().bottom);
+  expect(obscuredBefore, "Precondition: the review CTA is partly behind the sticky header before reverse focus").toBe(true);
   await page.keyboard.press("Shift+Tab");
   await expect(next).toBeFocused();
   const geometry = await next.evaluate(el => {
