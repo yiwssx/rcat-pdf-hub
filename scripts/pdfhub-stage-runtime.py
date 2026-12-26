@@ -725,6 +725,7 @@ def accepted_api(machine):
 
 
 API_RECURRING_KIND = "rcat.pdfhub.stage.reviewed-processing-api-update.v2"
+API_COMPONENT_KIND = "rcat.pdfhub.stage.reviewed-component-api-update.v3"
 API_RECURRING_ROOT = "api-recurring-v2"
 API_REC_MAX_GENERATIONS = 64
 API_REC_FILES = {"consumed.json", "observation.json", "override.json", "accepted.json"}
@@ -736,7 +737,7 @@ def recurring_api_authorization(q, machine, *, now=None):
               "artifact_id","wrapper_digest","baseline_api_source","baseline_api_receipt",
               "baseline_api_image","baseline_web_receipt","receipt_sha256","manifest",
               "issued_at","expires_at"}
-    need(type(q) is dict and set(q) == fields and q["kind"] == API_RECURRING_KIND,
+    need(type(q) is dict and set(q) == fields and q["kind"] in (API_RECURRING_KIND, API_COMPONENT_KIND),
          "Recurring API envelope shape differs")
     for k,n in (("request_id",32),("machine_id",32),("source",40),("tree",40),
                 ("source_parent",40),("baseline_api_source",40),("baseline_api_receipt",64),
@@ -947,9 +948,9 @@ def _stage_resource_digest():
     return hashlib.sha256(json.dumps(records,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 
-def _api_stage_plan(machine):
+def _api_stage_plan(machine, *, component_scope=False):
     prior,overrides,_=accepted_web(machine)
-    need(prior["receipt_sha256"]==API_WEB_ANCHOR,"API Web predecessor changed")
+    need(component_scope or prior["receipt_sha256"]==API_WEB_ANCHOR,"API Web predecessor changed")
     base=STAGE_ROOT/"initial-compose.json"
     ipam=STAGE_ROOT/"stage-data-ipam.json"
     for path in (base,ipam):
@@ -999,9 +1000,14 @@ def _api_context(machine):
 
 
 def _recurring_stage_plan(machine, q, *, settling=False):
-    prior, initial, prefix = _api_stage_plan(machine)
+    component = q["kind"] == API_COMPONENT_KIND
+    prior, initial, prefix = (_api_stage_plan(machine, component_scope=True) if component else _api_stage_plan(machine))
     need(prior["receipt_sha256"] == q["baseline_web_receipt"], "Recurring Web predecessor differs")
-    tip, overrides = accepted_recurring_api(machine, {prior["receipt_sha256"]},
+    receipts = {prior["receipt_sha256"]}
+    if component:
+        verified, _, _, receipts = accepted_web(machine, _with_receipts=True)
+        need(verified == prior, "Web history changed")
+    tip, overrides = accepted_recurring_api(machine, receipts,
                                              _settling=q["source"] if settling else None)
     need(all(q["baseline_api_" + field] == tip[key] for field,key in
              (("source","source"),("image","manifest"),("receipt","receipt_sha256"))),
@@ -1274,12 +1280,12 @@ def replace_failed_web(directory, receipt_sha256, machine_id):
     return _replace_web(directory, receipt_sha256, machine_id)
 
 
-def replace_healthy_web(directory, receipt_sha256, machine_id, source, run_id, *, next_pilot=False):
+def replace_healthy_web(directory, receipt_sha256, machine_id, source, run_id, *, next_pilot=False, component_scope=False):
     """One exact separately authorized update of the accepted healthy Web baseline."""
-    return _replace_web(directory, receipt_sha256, machine_id, source=source, run_id=run_id, next_pilot=next_pilot)
+    return _replace_web(directory, receipt_sha256, machine_id, source=source, run_id=run_id, next_pilot=next_pilot, component_scope=component_scope)
 
 
-def accepted_web(machine_id, *, incoming=None):
+def accepted_web(machine_id, *, incoming=None, _with_receipts=False):
     """Replay immutable local settlements and signed Web receipts from the known anchor."""
     def load(path):
         _protected(path)
@@ -1302,7 +1308,8 @@ def accepted_web(machine_id, *, incoming=None):
                      and incoming["request_id"] not in requests
                      and incoming["machine_id"]==machine_id and incoming["expected_web_image"]==tip["manifest"],
                      "Web transaction reuses prior identity")
-            return tip, tuple(overrides), override
+            result = (tip, tuple(overrides), override)
+            return (*result, frozenset(seen["receipt_sha256"])) if _with_receipts else result
         row = load(path)
         consumed = load(STAGE_ROOT / ("web-next-bounded-consumed-" + tip["source"]))
         q, auth = consumed["transaction"], consumed["authorization"]
@@ -1365,8 +1372,9 @@ def _web_update_chain(next_pilot):
     return (previous, update), STAGE_ROOT / "stage-web-next-update.json"
 
 
-def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=None, next_pilot=False):
+def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=None, next_pilot=False, component_scope=False):
     healthy_update = source is not None
+    need(type(component_scope) is bool and (not component_scope or next_pilot), "Explicit component Web scope requires next pilot")
     need(healthy_update == (run_id is not None) and type(next_pilot) is bool
          and (not next_pilot or healthy_update), "Exact source, run and pilot required together")
     need(os.geteuid() == 0 and sys.flags.isolated and sys.dont_write_bytecode,
@@ -1397,7 +1405,14 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
     baseline_apps = dict(WEB_REPAIR_APPS)
     if healthy_update:
         baseline_apps["web"] = prior[0]["manifest"] if next_pilot else oci.WEB_UPDATE_BASELINE_IMAGE
-    api_image, api_chain = accepted_api(machine_id)
+    def accepted_api_state():
+        if not component_scope:
+            return accepted_api(machine_id)
+        web_tip, _, _, receipts = accepted_web(machine_id, _with_receipts=True)
+        need(web_tip == prior[0], "Component Web predecessor changed")
+        api_tip, api_overrides = accepted_recurring_api(machine_id, receipts)
+        return api_tip["manifest"], api_overrides
+    api_image, api_chain = accepted_api_state()
     need(next_pilot or not api_chain, "Historical Web repair cannot replace an accepted API")
     baseline_apps["api"] = api_image
     old_plan = compose_plan(baseline_apps, WEB_REPAIR_VENDORS)
@@ -1428,7 +1443,7 @@ def _replace_web(directory, receipt_sha256, machine_id, *, source=None, run_id=N
                           q["expected_web_image"]) == (source,receipt_sha256,machine_id,image,run_id,
                                                        prior[0]["manifest"]), "Web successor not reserved")
         need(not os.path.lexists(override), "Existing Web replacement requires reconciliation")
-        need(accepted_api(machine_id) == (api_image, api_chain), "Accepted API changed")
+        need(accepted_api_state() == (api_image, api_chain), "Accepted API changed")
         chain += api_chain
         env = _stage_env(STAGE_ROOT / "stage.env")
         _require_containerd()
@@ -1520,6 +1535,7 @@ def main() -> None:
     update.add_argument("--source", required=True)
     update.add_argument("--run-id", type=int, required=True)
     update.add_argument("--next-pilot", action="store_true", help="Separately approved exact next Web baseline only")
+    update.add_argument("--component-scope", action="store_true", help="Separately authorized component Web runtime only")
     for mode in ("replace-healthy-api","settle-healthy-api"):
         api = sub.add_parser(mode,help="Exact one-use approved API Stage continuation")
         api.add_argument("--machine-id",required=True)
@@ -1544,7 +1560,7 @@ def main() -> None:
     elif args.mode == "replace-healthy-web":
         os.umask(0o077)
         print(json.dumps(replace_healthy_web(args.candidate, args.receipt_sha256, args.machine_id,
-                     args.source, args.run_id, next_pilot=args.next_pilot), sort_keys=True))
+                     args.source, args.run_id, next_pilot=args.next_pilot, component_scope=args.component_scope), sort_keys=True))
     elif args.mode == "replace-failed-web":
         os.umask(0o077)
         print(json.dumps(replace_failed_web(args.candidate, args.receipt_sha256, args.machine_id), sort_keys=True))

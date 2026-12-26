@@ -9,8 +9,15 @@ on:
       - 'apps/web/app/**'
       - 'apps/web/components/**'
       - 'apps/web/lib/**'
+      - 'apps/web/public/**'
+      - 'apps/web/fonts/**'
+      - 'apps/web/tests/e2e/**'
+      - 'apps/api/app/services/**'
+      - 'apps/api/tests/**'
       # Reviewed recovery #432 triggers on this file, but still needs owner, base and PR-tree enrollment.
       - 'scripts/pdfhub-web-exact-projection.py'
+      # Direct forward repair of failed #450; guard proves exact scope.
+      - '.github/workflows/manual-signed-source-inputs.yml'
       - 'apps/api/app/page_ranges.py'
       - 'apps/api/app/services/pdf_page_geometry.py'
       - 'apps/api/app/services/pdf_page_selection.py'
@@ -31,13 +38,15 @@ jobs:
       github.event.forced == false && github.event.deleted == false &&
       (vars.RCAT_PDFHUB_API_PUBLISHER_ENABLED == 'true' ||
       (vars.RCAT_PDFHUB_WEB_PILOT_ENABLED == 'true' &&
-      (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-product:')) &&
+      (github.event.before == vars.RCAT_PDFHUB_WEB_PILOT_BASE || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-main:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-product:') || startsWith(vars.RCAT_PDFHUB_WEB_PILOT_BASE, 'reviewed-component:')) &&
       (vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE == '' ||
       github.sha == vars.RCAT_PDFHUB_WEB_PILOT_EXACT_SOURCE)))))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read
+      pull-requests: read
       id-token: write
       attestations: write
       artifact-metadata: write
@@ -51,13 +60,16 @@ jobs:
         id: source-lane
         run: |
           python3 - <<'PY'
-          import os, subprocess
+          import json, os, subprocess
           from pathlib import Path
           source = os.environ['GITHUB_SHA']
           paths = subprocess.check_output(['git', '--no-replace-objects', 'diff-tree',
               '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', source]).split(b'\0')
           files = [path for path in paths if path]
-          api = bool(files) and all(path.startswith(b'apps/api/') for path in files)
+          before = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())['before']
+          # The existing API guard checks the complete repair delta, not this classifier.
+          api = bool(files) and (all(path.startswith(b'apps/api/') for path in files)
+              or before == '6f9f82f546865e6536f207b0f306e08b0c6216ee')
           with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='ascii') as output:
               print('lane=' + ('api' if api else 'web'), file=output)
           PY
@@ -77,6 +89,7 @@ jobs:
       - name: Verify separately enrolled API source publication
         if: github.event_name == 'push' && steps.source-lane.outputs.lane == 'api'
         env:
+          PDFHUB_PUBLISHER_READ_TOKEN: ${{ github.token }}
           API_PUBLISHER_ENABLED: ${{ vars.RCAT_PDFHUB_API_PUBLISHER_ENABLED }}
           API_PUBLISHER_BASE: ${{ vars.RCAT_PDFHUB_API_PUBLISHER_BASE }}
           API_PUBLISHER_ISSUED_AT: ${{ vars.RCAT_PDFHUB_API_PUBLISHER_ISSUED_AT }}

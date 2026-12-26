@@ -9,10 +9,69 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import (
+    ArrayObject, DictionaryObject, IndirectObject, NameObject, TextStringObject,
+)
 
 MAX_SOURCE_BYTES = 24 * 1024 * 1024
 MAX_OUTPUT_BYTES = 48 * 1024 * 1024
 MAX_PAGES = 120
+
+
+def _prepare_page_links(reader: PdfReader, selected: list[int]) -> None:
+    """Remove links to deleted pages and preserve legacy named navigation."""
+    retained = set(selected)
+    removed = {
+        page.indirect_reference
+        for number, page in enumerate(reader.pages, 1)
+        if number not in retained
+    }
+    for number in selected:
+        page = reader.pages[number - 1]
+        annotations = page.get("/Annots")
+        if annotations is None:
+            continue
+        annotations = annotations.get_object()
+        if not isinstance(annotations, ArrayObject):
+            continue
+        kept = ArrayObject()
+        for reference in annotations:
+            annotation = reference.get_object()
+            if isinstance(annotation, DictionaryObject) and annotation.get("/Subtype") == "/Link":
+                destination_owner = annotation
+                destination_key = NameObject("/Dest")
+                destination = annotation.get(destination_key)
+                action = annotation.get("/A")
+                if destination is None and action is not None:
+                    action = action.get_object()
+                    if isinstance(action, DictionaryObject) and action.get("/S") == "/GoTo":
+                        destination_owner = action
+                        destination_key = NameObject("/D")
+                        destination = action.get(destination_key)
+                if destination is not None:
+                    destination = destination.get_object()
+                    if isinstance(destination, (NameObject, TextStringObject)):
+                        named = reader.named_destinations.get(destination)
+                        if named is not None and isinstance(named.page, IndirectObject):
+                            if named.page in removed:
+                                continue
+                            if isinstance(destination, NameObject):
+                                # add_page copies the modern name tree, not legacy
+                                # catalog /Dests. Resolve such links before cloning.
+                                destination_owner[destination_key] = named.dest_array
+                    if (
+                        isinstance(destination, ArrayObject)
+                        and destination
+                        and isinstance(destination[0], IndirectObject)
+                        and destination[0] in removed
+                    ):
+                        continue
+            kept.append(reference)
+        if len(kept) != len(annotations):
+            if kept:
+                page[NameObject("/Annots")] = kept
+            else:
+                del page["/Annots"]
 
 
 def select_pdf_pages(
@@ -47,6 +106,7 @@ def select_pdf_pages(
             raise ValueError("Reordering must include each original page exactly once")
         selected = pages
 
+    _prepare_page_links(reader, selected)
     writer = PdfWriter()
     for number in selected:
         writer.add_page(reader.pages[number-1])

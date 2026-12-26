@@ -8,6 +8,9 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 from pydantic import ValidationError
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import (
+    ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject,
+)
 import pytest
 from reportlab.pdfgen.canvas import Canvas
 
@@ -45,6 +48,147 @@ def test_real_pdf_selection_preserves_correct_page_contents(
     assert len(result.pages) == len(expected)
     for n, page in zip(expected, result.pages):
         assert f"Unique source page {n}" in (page.extract_text() or "")
+
+
+def test_real_page_selection_removes_links_to_deleted_pages(tmp_path):
+    source = tmp_path / "linked.pdf"
+    canvas = Canvas(str(source), pagesize=(250, 160))
+    canvas.bookmarkPage("first")
+    canvas.drawString(28, 90, "Unique source page 1")
+    canvas.linkRect("keep", "second", (10, 10, 40, 30))
+    canvas.linkRect("remove", "third", (50, 10, 80, 30))
+    canvas.linkURL("https://example.org", (90, 10, 120, 30))
+    canvas.showPage()
+    for number, name in ((2, "second"), (3, "third")):
+        canvas.bookmarkPage(name)
+        canvas.drawString(28, 90, f"Unique source page {number}")
+        canvas.showPage()
+    canvas.save()
+    before = source.read_bytes()
+
+    # The same source has direct destinations and an internal GoTo action.
+    writer = PdfWriter(clone_from=str(source))
+    removed = writer.pages[0]["/Annots"][1].get_object()
+    removed[NameObject("/A")] = DictionaryObject({
+        NameObject("/S"): NameObject("/GoTo"),
+        NameObject("/D"): removed.pop("/Dest"),
+    })
+    action_source = tmp_path / "action.pdf"
+    writer.write(str(action_source))
+    action_before = action_source.read_bytes()
+
+    for index, item in enumerate((source, action_source)):
+        output = tmp_path / f"selected-{index}.pdf"
+        select_pdf_pages(item, output, operation="delete", pages=[3])
+        result = PdfReader(str(output), strict=True)
+        assert len(result.pages) == 2
+        annotations = [ref.get_object() for ref in result.pages[0]["/Annots"]]
+        assert len(annotations) == 2
+        direct, external = annotations
+        assert direct["/Dest"][0] == result.pages[1].indirect_reference
+        assert external["/A"]["/URI"] == "https://example.org"
+        assert "Unique source page 2" in result.pages[1].extract_text()
+
+        reordered = tmp_path / f"reordered-{index}.pdf"
+        select_pdf_pages(item, reordered, operation="reorder", pages=[3, 1, 2])
+        result = PdfReader(str(reordered), strict=True)
+        annotations = [ref.get_object() for ref in result.pages[1]["/Annots"]]
+        assert len(annotations) == 3
+        assert annotations[0]["/Dest"][0] == result.pages[2].indirect_reference
+        target = annotations[1]["/Dest"] if index == 0 else annotations[1]["/A"]["/D"]
+        assert target[0] == result.pages[0].indirect_reference
+        assert annotations[2]["/A"]["/URI"] == "https://example.org"
+
+    assert source.read_bytes() == before
+    assert action_source.read_bytes() == action_before
+
+
+@pytest.mark.parametrize("legacy_names", [False, True])
+def test_named_links_to_deleted_pages_are_removed(tmp_path, legacy_names):
+    source = tmp_path / "base.pdf"
+    _pdf(source, count=3)
+    writer = PdfWriter(clone_from=str(source))
+    named = NameObject if legacy_names else TextStringObject
+    keep_name = "/keep" if legacy_names else "keep"
+    remove_name = "/remove" if legacy_names else "remove"
+    if legacy_names:
+        writer.root_object[NameObject("/Dests")] = DictionaryObject({
+            NameObject(name): ArrayObject([
+                writer.pages[index].indirect_reference, NameObject("/Fit"),
+            ])
+            for name, index in ((keep_name, 1), (remove_name, 2))
+        })
+    else:
+        writer.add_named_destination(keep_name, 1)
+        writer.add_named_destination(remove_name, 2)
+
+    for name in (keep_name, remove_name):
+        for action in (False, True):
+            annotation = DictionaryObject({
+                NameObject("/Type"): NameObject("/Annot"),
+                NameObject("/Subtype"): NameObject("/Link"),
+                NameObject("/Rect"): ArrayObject([NumberObject(n) for n in (10, 10, 40, 30)]),
+            })
+            if action:
+                annotation[NameObject("/A")] = DictionaryObject({
+                    NameObject("/S"): NameObject("/GoTo"),
+                    NameObject("/D"): named(name),
+                })
+            else:
+                annotation[NameObject("/Dest")] = named(name)
+            writer.add_annotation(0, annotation)
+
+    # A remote GoTo with the same name targets another document, not the removed page.
+    writer.add_annotation(0, DictionaryObject({
+        NameObject("/Type"): NameObject("/Annot"),
+        NameObject("/Subtype"): NameObject("/Link"),
+        NameObject("/Rect"): ArrayObject([NumberObject(n) for n in (50, 10, 90, 30)]),
+        NameObject("/A"): DictionaryObject({
+            NameObject("/S"): NameObject("/GoToR"),
+            NameObject("/F"): TextStringObject("other.pdf"),
+            NameObject("/D"): named(remove_name),
+        }),
+    }))
+    linked = tmp_path / "named.pdf"
+    writer.write(str(linked))
+    before = linked.read_bytes()
+    original = PdfReader(str(linked), strict=True)
+    assert original.named_destinations[keep_name].page == original.pages[1].indirect_reference
+    assert original.named_destinations[remove_name].page == original.pages[2].indirect_reference
+
+    output = tmp_path / "deleted.pdf"
+    select_pdf_pages(linked, output, operation="delete", pages=[3])
+    result = PdfReader(str(output), strict=True)
+    annotations = [ref.get_object() for ref in result.pages[0]["/Annots"]]
+    assert len(result.pages) == 2
+    assert len(annotations) == 3
+    assert remove_name not in result.named_destinations
+    if legacy_names:
+        assert annotations[0]["/Dest"][0] == result.pages[1].indirect_reference
+        assert annotations[1]["/A"]["/D"][0] == result.pages[1].indirect_reference
+    else:
+        assert result.named_destinations[keep_name].page == result.pages[1].indirect_reference
+        assert annotations[0]["/Dest"] == keep_name
+        assert annotations[1]["/A"]["/D"] == keep_name
+    assert annotations[2]["/A"]["/S"] == "/GoToR"
+    assert annotations[2]["/A"]["/D"] == remove_name
+
+    output = tmp_path / "reordered.pdf"
+    select_pdf_pages(linked, output, operation="reorder", pages=[3, 1, 2])
+    result = PdfReader(str(output), strict=True)
+    annotations = [ref.get_object() for ref in result.pages[1]["/Annots"]]
+    assert len(annotations) == 5
+    if legacy_names:
+        assert annotations[0]["/Dest"][0] == result.pages[2].indirect_reference
+        assert annotations[1]["/A"]["/D"][0] == result.pages[2].indirect_reference
+        assert annotations[2]["/Dest"][0] == result.pages[0].indirect_reference
+        assert annotations[3]["/A"]["/D"][0] == result.pages[0].indirect_reference
+    else:
+        assert result.named_destinations[keep_name].page == result.pages[2].indirect_reference
+        assert result.named_destinations[remove_name].page == result.pages[0].indirect_reference
+        assert annotations[2]["/Dest"] == remove_name
+        assert annotations[3]["/A"]["/D"] == remove_name
+    assert linked.read_bytes() == before
 
 
 @pytest.mark.parametrize("operation,pages", [

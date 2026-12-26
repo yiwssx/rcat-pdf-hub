@@ -55,6 +55,7 @@ jobs:
           python3 scripts/validate-release-policy.py
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_publisher_guard.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_api_publisher_guard.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_pdf_component_scope.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_source.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_recurring_build_window.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_web_exact_projection.py'
@@ -78,6 +79,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_runtime.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_api_recurring.py'
           python3 -m unittest discover -s scripts/tests -p 'test_pdfhub_stage_runtime.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_pdf_component_native.py'
           make validate-compose
 
       # Only when the opt-in M05 public-fixture model proof changes. Reuses
