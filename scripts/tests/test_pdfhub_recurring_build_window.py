@@ -41,3 +41,9 @@ class RecurringWindow(unittest.TestCase):
             self.check(now=self.q["expires_at"])
         with self.assertRaises(ValueError):
             self.check(env=self.env|{"PDFHUB_STAGE_API_APPROVAL":"APPROVED_EXACT_API_STAGE_BUILD_ONLY"})
+
+    def test_recurring_exchange_does_not_replace_exact_legacy_slot(self):
+        self.assertEqual(d.api_window_path(self.env),
+                         Path("/var/lib/rcat-pdfhub-api-exchange/build-window.json"))
+        self.assertEqual(d.api_window_path({"PDFHUB_STAGE_API_APPROVAL":"APPROVED_EXACT_API_STAGE_BUILD_ONLY"}),
+                         Path("/etc/cron.d/.rcat-pdfhub-api-build-window.json"))
