@@ -112,28 +112,55 @@ test.beforeEach(async ({ page }) => {
   await installWorkspaceMocks(page);
 });
 
-async function expectContrast(locator: Locator, foreground = "color", minimum = 4.5) {
-  const ratio = await locator.evaluate((element, property) => {
-    const luminance = (color: string) => {
-      const channels = color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
-      if (!channels) throw new Error(`Expected opaque sRGB, got ${color}`);
-      const [r, g, b] = channels.slice(1).map(value => {
-        const v = Number(value) / 255;
+async function measureContrast(locator: Locator, foreground: string) {
+  return locator.evaluate((element, property) => {
+    const parseColor = (color: string) => {
+      const match = color.match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/);
+      if (!match) throw new Error(`Expected sRGB, got ${color}`);
+      return { rgb: match.slice(1, 4).map(Number), alpha: Number(match[4] ?? 1) };
+    };
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map(value => {
+        const v = value / 255;
         return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
       });
       return .2126 * r + .7152 * g + .0722 * b;
     };
+    const ink = parseColor(getComputedStyle(element).getPropertyValue(property));
+    if (ink.alpha !== 1) throw new Error("Expected opaque foreground");
+
+    // The outline sits outside the control. Composite solid layers in sRGB
+    // before computing luminance, stopping only at an opaque backing color.
+    const background = [0, 0, 0];
+    let remaining = 1;
     let backdrop: Element | null = property === "outline-color" ? element.parentElement : element;
-    while (backdrop && getComputedStyle(backdrop).backgroundColor === "rgba(0, 0, 0, 0)") {
+    while (backdrop && remaining > 0) {
+      const style = getComputedStyle(backdrop);
+      if (style.backgroundImage !== "none" || style.opacity !== "1") throw new Error("Unsupported contrast backdrop");
+      const { rgb, alpha } = parseColor(style.backgroundColor);
+      rgb.forEach((value, i) => { background[i] += remaining * alpha * value; });
+      remaining *= 1 - alpha;
       backdrop = backdrop.parentElement;
     }
-    if (!backdrop || getComputedStyle(backdrop).backgroundImage !== "none") throw new Error("No solid background");
-    const a = luminance(getComputedStyle(element).getPropertyValue(property));
-    const b = luminance(getComputedStyle(backdrop).backgroundColor);
+    if (remaining !== 0) throw new Error("No opaque backing color");
+    const a = luminance(ink.rgb);
+    const b = luminance(background);
     return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
   }, foreground);
+}
+
+async function expectContrast(locator: Locator, foreground = "color", minimum = 4.5) {
+  const ratio = await measureContrast(locator, foreground);
   expect(ratio, `${locator} ${foreground} contrast`).toBeGreaterThanOrEqual(minimum);
 }
+
+test("UI-B2 contrast accounts for translucent surfaces and rejects unknown backdrops", async ({ page }) => {
+  await page.setContent('<main style="background: black"><button style="color: black; background: rgba(255,255,255,.5)">Test</button></main>');
+  const button = page.getByRole("button");
+  expect(await measureContrast(button, "color")).toBeCloseTo(5.28, 2);
+  await button.evaluate(el => { el.style.backgroundImage = "linear-gradient(black, white)"; });
+  await expect(measureContrast(button, "color")).rejects.toThrow("Unsupported contrast backdrop");
+});
 
 test("UI-B2 scoped shadcn sizes resolve under the built cascade", async ({ page }) => {
   // Use the built stylesheet URLs and a static React tree, without app hydration.
@@ -249,10 +276,17 @@ test("UI-B2 Merge adapter preserves accessible names, CTA clearance and contrast
   await expectContrast(next);
   await expectContrast(page.getByRole("searchbox"), "border-top-color", 3);
   await expectContrast(main.getByText("application/pdf").first());
-  await expectContrast(page.getByRole("button", { name: `เลื่อน ${files[0].original_name} ลง` }));
+  const moveDown = page.getByRole("button", { name: `เลื่อน ${files[0].original_name} ลง` });
+  await expectContrast(moveDown);
+  // A hovered row paints over the translucent review card. Exercise both backdrops.
+  await page.mouse.move(1, 1);
   await next.focus();
   await page.keyboard.press("Tab");
-  await expectContrast(page.locator(":focus-visible"), "outline-color", 3);
+  await expect(moveDown).toBeFocused();
+  const focused = page.locator(".mergeActions button:focus-visible");
+  await expectContrast(focused, "outline-color", 3);
+  await moveDown.hover();
+  await expectContrast(focused, "outline-color", 3);
   for (const [width, height] of [[799, 844], [800, 844], [801, 844], [1366, 739], [1366, 740], [1366, 741]]) {
     await page.setViewportSize({ width, height });
     await expect(next).toHaveCSS("position", width <= 800 || height <= 740 ? "fixed" : "static");
