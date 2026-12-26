@@ -87,7 +87,7 @@ Three cold/warm visits per version show unchanged Merge font transfer of 56,336 
 
 **A3 remains pending.** Chromium forced colors and a separate text-spacing override at 320, 390 and 1366 each kept seven enabled review actions named and reachable via Tab (42 checks). No page overflow or clipping of the sampled filenames, review buttons or CTA. For owner review, record the actual revision, approved test identity and role, device, OS, browser, viewport, zoom, fonts and reproduction steps. Use non-sensitive files and separate authorized authenticated access. Check allowed and denied actions without exposing other users' data. On physical Android and iOS verify touch, Thai marks, safe areas and CTA clearance. On desktop verify browser and OS zoom, keyboard and high contrast. A human reviewer should check Thai reading order, selection and reorder announcements, errors and focus recovery with screen readers, then sign off the visual differences. Synthetic fixtures cannot establish these outcomes.
 
-**Rollback boundary.** Keep the main integration and its publication safeguards. For a UI rollback through review revert only the Phase 2 content commits listed below in reverse order, resolving documentation edits against this handoff. Never roll back the main sync to withdraw the UI.
+**Rollback boundary.** Keep the main integration and its publication safeguards. For a UI rollback through review follow the ordered list below, preserving this handoff as history and updating its status. Never roll back the main sync to withdraw the UI.
 
 ## Phase 3 plan only
 
@@ -151,7 +151,7 @@ Cold transfer increased 1,115 bytes. Median cold LCP increased 72ms in this samp
 
 Run `npm ci`, `npm run typecheck`, `npm run build` and `CI=1 PDFHUB_E2E_SERVER_MODE=production npm run test:e2e` in apps/web. The UI suite uses real shadcn/Slot markup with compiled styles, accessible names, measured contrast, invalid/pressed/disabled states, keyboard navigation, 200% text and breakpoint neighbors. Smoke covers the 14 ordered file flows, exact payload, mock job and download, scoped font requests and fallback. Review found duplicate geometry expectations, now consolidated by role. Local policy checks include 74 tests. Dependency work remains separate in [#446](https://github.com/yiwssx/rcat-pdf-hub/pull/446).
 
-**Phase 2 rollback.** Revert only `6facac2`, `166559c`, `bfd0be7` and `bacec04` in that order via review, retaining the main sync. Restore the trial asset paths, Merge-only CSS and original controls. Rebuild, rerun existing CI, verify the trial images, requests and payload. The earlier trial rollback below is separate. No data, API, host or flag change is involved.
+**Phase 2 rollback.** Undo the final role-locator refinement and the Playwright change in `a409a89` first, then `6facac2`, `166559c`, `bfd0be7` and `bacec04` in that order via review, retaining the main sync. Restore the trial asset paths, Merge-only CSS and original controls. Rebuild, rerun existing CI, verify the trial images, requests and payload. The earlier trial rollback below is separate. No data, API, host or flag change is involved.
 
 ## PR #448 · Merge PDF intake trial
 

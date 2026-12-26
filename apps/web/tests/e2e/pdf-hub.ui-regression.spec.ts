@@ -283,7 +283,7 @@ test("UI-B2 Merge adapter preserves accessible names, CTA clearance and contrast
   await next.focus();
   await page.keyboard.press("Tab");
   await expect(moveDown).toBeFocused();
-  const focused = page.locator(".mergeActions button:focus-visible");
+  const focused = moveDown.and(page.locator(":focus-visible"));
   await expectContrast(focused, "outline-color", 3);
   await moveDown.hover();
   await expectContrast(focused, "outline-color", 3);
