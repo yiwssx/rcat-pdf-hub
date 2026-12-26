@@ -337,6 +337,12 @@ test("UI-A3 Merge CTA focus is unobscured when reversing at 200% desktop", async
   expect(geometry, JSON.stringify(geometry)).toMatchObject({ hit: true });
   expect(geometry.top, JSON.stringify(geometry)).toBeGreaterThanOrEqual(geometry.headerBottom);
   expect(geometry.bottom, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.viewportBottom);
+  const status = page.getByRole("status", { name: "สถานะการจัดลำดับไฟล์" });
+  await expect(status).toHaveText("");
+  await moveDown.click();
+  await expect(status).toHaveText(`ย้าย ${files[0].original_name} ไปตำแหน่ง 2 จาก ${files.length}`);
+  await page.getByRole("button", { name: `นำ ${files[0].original_name} ออก` }).click();
+  await expect(status).toHaveText(`นำ ${files[0].original_name} ออก เหลือ ${files.length - 1} รายการ`);
 });
 
 test("shows the RCAT PDF Hub emblem as the shared brand icon", async ({ page }) => {

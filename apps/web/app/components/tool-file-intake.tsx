@@ -21,10 +21,11 @@ type Props = {
   onContinue: (ids: string[]) => void;
 };
 
-// The ready CTA can cover controls that the browser considers in view.
+// The ready CTA and sticky application header can cover keyboard focus.
 function revealMergeControl(event: FocusEvent<HTMLElement>) {
   const target = event.target;
-  if (target.matches(".v3RecentFile :focus-visible")) {
+  if (target.matches(".v3RecentFile :focus-visible") ||
+      (target.matches(".v3IntakeNextAction:focus-visible") && getComputedStyle(target).position !== "fixed")) {
     target.scrollIntoView({ block: "nearest" });
   }
 }
@@ -32,6 +33,7 @@ function revealMergeControl(event: FocusEvent<HTMLElement>) {
 export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, onChange, onUpload, onContinue }: Props) {
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
+  const [mergeReviewStatus, setMergeReviewStatus] = useState("");
   const isMerge = tool.id === "merge-pdf";
   const review = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -72,6 +74,8 @@ export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, on
     if (isMerge) {
       const up = to === copy.length - 1 || (step < 0 && to > 0);
       pendingFocus.current = { row: to, action: up ? "up" : "down" };
+      const name = selected.find(file => file.id === id)?.original_name;
+      if (name) setMergeReviewStatus(`ย้าย ${name} ไปตำแหน่ง ${to + 1} จาก ${copy.length}`);
     }
     onChange(copy);
   }
@@ -156,6 +160,7 @@ export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, on
                   <Button type="button" size="icon" variant="outline" data-action="remove"
                     aria-label={`นำ ${file.original_name} ออก`} onClick={() => {
                       pendingFocus.current = { row: Math.min(i, selected.length - 2), action: "remove" };
+                      setMergeReviewStatus(`นำ ${file.original_name} ออก เหลือ ${selected.length - 1} รายการ`);
                       onChange(selectedIds.filter((id) => id !== file.id));
                     }}>
                     <X aria-hidden="true" />
@@ -173,6 +178,7 @@ export function ToolFileIntake({ tool, files, selectedIds, busy, uploadError, on
             </div>
           ))}
         </div>
+        {isMerge && <p role="status" aria-label="สถานะการจัดลำดับไฟล์" className="mergeReviewStatus">{mergeReviewStatus}</p>}
         {(validation || error) && <p role="status">{error || validation}</p>}
       </section>
     </main>
