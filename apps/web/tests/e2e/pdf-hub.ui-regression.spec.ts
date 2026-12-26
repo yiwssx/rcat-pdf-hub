@@ -294,6 +294,41 @@ test("UI-B2 Merge adapter preserves accessible names, CTA clearance and contrast
   }
 });
 
+test("UI-A3 Merge CTA focus is unobscured when reversing at 200% desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const files = [
+    "รายงานผลการจัดทำโครงการและรายละเอียดประกอบการตรวจรับ_๑.pdf",
+    "ภาคผนวกข้อมูลสำหรับการตรวจสอบรายการเอกสาร_๒.pdf",
+    "เอกสารประกอบการเรียนการสอนและประเมินผล_๓.pdf",
+  ].map((original_name, index) => ({
+    id: `file-pdf-${index + 1}`, original_name, content_type: "application/pdf", size: 4096,
+    sha256: "a".repeat(64), created_at: "2026-08-31T08:00:00Z", expires_at: null, source_system: "smoke-test",
+  }));
+  await page.route("**/api/v1/files?limit=200&offset=0", route => route.fulfill({ json: files }));
+  await page.goto("/tools/merge-pdf");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.evaluate(() => document.fonts.ready);
+  for (const file of files) await page.getByRole("checkbox", { name: file.original_name }).check();
+  const next = page.getByRole("button", { name: /ตั้งค่าและดำเนินการ/ });
+  const moveDown = page.getByRole("button", { name: `เลื่อน ${files[0].original_name} ลง` });
+  await next.focus();
+  await page.keyboard.press("Tab");
+  await expect(moveDown).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(next).toBeFocused();
+  const geometry = await next.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const margin = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+    const header = document.querySelector(".v4Topbar")!;
+    return { top: rect.top - margin, bottom: rect.bottom + margin, headerBottom: header.getBoundingClientRect().bottom,
+      viewportBottom: window.innerHeight, hit: el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)) };
+  });
+  expect(geometry, JSON.stringify(geometry)).toMatchObject({ hit: true });
+  expect(geometry.top, JSON.stringify(geometry)).toBeGreaterThanOrEqual(geometry.headerBottom);
+  expect(geometry.bottom, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.viewportBottom);
+});
+
 test("shows the RCAT PDF Hub emblem as the shared brand icon", async ({ page }) => {
   await page.goto("/");
 
