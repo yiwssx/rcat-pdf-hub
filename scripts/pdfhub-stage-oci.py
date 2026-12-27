@@ -650,11 +650,16 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_
     tip=web_anchor()
     seen={k:{v} for k,v in tip.items()}
     while tip["source"]!=bridge:
-        if bridge is not None and (component_edge(tip,bridge) or (bridge in (api_bridge,product_bridge) and api_edge(tip,bridge))):
+        if bridge is not None and bridge in (api_bridge,product_bridge) and api_edge(tip,bridge):
             return tip
         marker=output/("web-next-build-"+tip["source"]+".attempt.json")
-        if bridge is None and not os.path.lexists(marker):
-            break
+        if not os.path.lexists(marker):
+            if bridge is None:
+                break
+            # Verify separately enrolled component bridges only at the
+            # terminal authenticated publication tip, never the initial anchor.
+            if component_edge(tip,bridge):
+                return tip
         reservation=json.loads(read(marker))
         if tip == web_anchor() and first_bridge is not None:
             require(reservation["bridge"] == first_bridge or component_edge(tip,reservation["bridge"]), "Unexpected first tooling bridge")

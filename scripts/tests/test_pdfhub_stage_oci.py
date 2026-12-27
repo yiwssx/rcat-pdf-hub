@@ -326,6 +326,54 @@ class StagingOciTests(unittest.TestCase):
                 with self.assertRaisesRegex(stage.EvidenceError, "binding signature"):
                     stage.published_predecessor(root, key, source)
 
+
+    def test_component_bridge_checks_latest_signed_web_tip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            private, key = signing_pair(root)
+            anchor = stage.web_anchor()
+            source = "a"*40
+            old_bridge = "e"*40
+            new_bridge = "f"*40
+            marker = root/("web-next-build-"+anchor["source"]+".attempt.json")
+            reservation = dict(kind="rcat.pdfhub.web.next-build.attempt.v1", baseline=anchor["source"],
+                               source=source, run_id=1, bridge=old_bridge, deployment_authorized=False,
+                               artifact_id=201, wrapper_digest="sha256:"+"d"*64)
+            marker.write_bytes(as_json(reservation))
+            marker.chmod(0o600)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(key)):
+                directory, binding = signed_successor(stage, root, private, key, anchor, reservation,
+                                                        issued_at="2026-12-09T00:00:00Z",
+                                                        expires_at="2026-12-10T00:00:00Z")
+            def git(*args):
+                if args[:2] == ("merge-base", "--is-ancestor"):
+                    return b""
+                if args[0] == "rev-parse":
+                    return (b"1"*40 if args[1] == anchor["source"]+":apps/web" else b"2"*40)+b"\n"
+                raise AssertionError(args)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(key)):
+                tip = stage.published_predecessor(root, key, None, first_bridge=old_bridge)
+                self.assertEqual(tip["source"], source)
+                result = stage.published_predecessor(root, key, new_bridge,
+                       component_bridge=new_bridge, component_git=git)
+                self.assertEqual(result, tip)
+                def changed(*args):
+                    if args == ("rev-parse", new_bridge+":apps/web"):
+                        return b"3"*40
+                    return git(*args)
+                with self.assertRaisesRegex(stage.EvidenceError,"Component bridge changes Web build context"):
+                    stage.published_predecessor(root, key, new_bridge,
+                         component_bridge=new_bridge, component_git=changed)
+                sig = directory/"web-next-admission.sig"
+                sig.write_bytes(sig.read_bytes()+b"extra")
+                with self.assertRaisesRegex(stage.EvidenceError, "binding signature"):
+                    stage.published_predecessor(root, key, new_bridge,
+                         component_bridge=new_bridge, component_git=git)
+                marker.unlink()
+                with self.assertRaisesRegex(stage.EvidenceError,"Component bridge changes Web build context"):
+                    stage.published_predecessor(root, key, new_bridge,
+                         component_bridge=new_bridge, component_git=git)
+
     def test_healthy_web_update_requires_exact_source_run_and_baseline_signature(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
