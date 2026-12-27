@@ -77,6 +77,20 @@ class PublisherTests(unittest.TestCase):
             self.assertEqual(ci.call_args.kwargs,{"required_named_step":guard.API_CI_STEP})
 
 
+    def test_exact_448_historical_api_requires_web_ci_and_pr(self):
+        env=self.env|{"API_PUBLISHER_BASE":"reviewed-component:"+A}
+        with patch.object(guard,"component_lineage_edge",side_effect=[guard.EXACT_448,frozenset({"ordinary"})]), \
+             patch.object(guard._web,"verify_reviewed_child") as review, \
+             patch.object(guard._web,"verify_exact_448_anchor"), \
+             patch.object(guard._web,"required_push_ci",return_value=True) as ci:
+            self.assertEqual(guard.validate(env,self.event,self.git,None,NOW),(C,C))
+            self.assertEqual(review.call_args_list[0].kwargs["expected_number"],448)
+            ci.assert_called_once_with(B,None,require_web_smoke=True)
+        with patch.object(guard,"component_lineage_edge",side_effect=[frozenset({"ordinary"}),guard.EXACT_448]), \
+             patch.object(guard._web,"verify_reviewed_child"),patch.object(guard._web,"verify_exact_448_anchor"),self.assertRaises(ValueError):
+            guard.validate(env,self.event,self.git,None,NOW)
+
+
 class PublicationRepairTests(unittest.TestCase):
     def setUp(self):
         self.child = "4"*40
@@ -180,3 +194,4 @@ class MetadataCredentialTests(unittest.TestCase):
         self.assertNotIn("actions: write",workflow)
         self.assertNotIn("pull-requests: write",workflow)
         self.assertIn("PDFHUB_PUBLISHER_READ_TOKEN",workflow.split("Verify separately enrolled API source publication")[1].split("- name:")[0])
+

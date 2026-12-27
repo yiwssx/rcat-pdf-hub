@@ -111,9 +111,9 @@ def discover(api, git, base, issued, expires, clock, *, ensure_source=None, exac
         parent = parents[1].decode("ascii")
         # A separately eligible API-only latest edge does not trigger a Web build.
         try:
-            scope.verify_component_git_trees(tree(parent),tree(source),lambda t:scope.local_entries(git,t),"web")
+            scope.component_lineage_edge(tree(parent),tree(source),lambda t:scope.local_entries(git,t),"web",latest=True,exact_revision=product_bridge!=guard.EXACT_448_PRE_TOOLING)
         except ValueError:
-            scope.verify_component_git_trees(tree(parent),tree(source),lambda t:scope.local_entries(git,t),"api")
+            scope.component_lineage_edge(tree(parent),tree(source),lambda t:scope.local_entries(git,t),"api",latest=True,exact_revision=product_bridge!=guard.EXACT_448_PRE_TOOLING)
             return None
         guard.reviewed_main(base,parent,source,start,clock(),git,
                             lambda path:api(prefix+path),component=True)

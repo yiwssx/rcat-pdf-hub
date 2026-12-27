@@ -246,11 +246,11 @@ def verify_web_product_delta(previous, child, git):
               (op == b"D" and old_mode == b"100644" and new_mode == b"000000" and new == _ZERO)))
 
 
-def verify_reviewed_child(child, current, start, now, git, api):
+def verify_reviewed_child(child, current, start, now, git, api, *, expected_number=None):
     matches = api("/commits/" + child + "/pulls?per_page=100")
     need(type(matches) is list and len(matches) == 1)
     number = matches[0]["number"]
-    need(type(number) is int and number > 0)
+    need(type(number) is int and number > 0 and (expected_number is None or number == expected_number))
     pins = dict(PILOT_PR_HEAD=matches[0]["head"]["sha"],
                 PILOT_PR_TREE=git("rev-parse", child+"^{tree}").strip().decode("ascii"))
     reviewed_merge(pins, child, start, now, git, api, number=number, current=current)
@@ -261,6 +261,34 @@ def component_scope_module():
     scope = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scope)
     return scope
+
+
+EXACT_448_PRE_TOOLING = "a76be8455e295911f43d0fe5007db7540123a3d7"
+EXACT_448_TOOLING_PATHS = frozenset({
+    b"scripts/pdf_component_scope.py",
+    b"scripts/pdfhub-web-publisher-guard.py",
+    b"scripts/pdfhub-api-publisher-guard.py",
+    b"scripts/pdfhub-web-discover.py",
+    b"scripts/tests/test_pdf_component_scope.py",
+    b"scripts/tests/test_pdfhub_web_publisher_guard.py",
+    b"scripts/tests/test_pdfhub_api_publisher_guard.py",
+    b"scripts/tests/test_pdfhub_web_discover.py",
+})
+
+
+def verify_exact_448_anchor(anchor, git):
+    """Already-enrolled anchor must be a direct, tooling-only successor.
+    The enrollment/Control independently binds its actual full tree.
+    """
+    need(OID.fullmatch(anchor) and anchor != EXACT_448_PRE_TOOLING)
+    need(git("rev-list", "--parents", "-n", "1", anchor).split() ==
+         [anchor.encode(), EXACT_448_PRE_TOOLING.encode()])
+    rows = git("diff-tree", "--no-commit-id", "--raw", "-r", "-z",
+               "--no-renames", "--no-abbrev", EXACT_448_PRE_TOOLING, anchor, "--").split(b"\0")
+    need(rows[-1:] == [b""] and len(rows) == 2*len(EXACT_448_TOOLING_PATHS)+1)
+    need(set(rows[1::2]) == EXACT_448_TOOLING_PATHS)
+    for meta in rows[0:-1:2]:
+        need(re.fullmatch(rb":100644 100644 [a-f0-9]{40} [a-f0-9]{40} M", meta) is not None)
 
 
 def reviewed_main(anchor, base, source, start, now, git, api, *, product=False, component=False):
@@ -276,10 +304,19 @@ def reviewed_main(anchor, base, source, start, now, git, api, *, product=False, 
         if component:
             tree = lambda sha: git("rev-parse", sha+"^{tree}").strip().decode("ascii")
             scope = component_scope_module()
-            scope.component_lineage_edge(tree(previous), tree(child), lambda t:scope.local_entries(git,t), "web", latest=child==source)
+            edge_scope = scope.component_lineage_edge(
+                tree(previous), tree(child), lambda t:scope.local_entries(git,t), "web", latest=child==source, exact_revision=anchor!=EXACT_448_PRE_TOOLING)
+            exact = edge_scope == scope.EXACT_448
         else:
             (verify_web_product_delta if product else _radius_edge)(previous, child, git)
-        verify_reviewed_child(child, source, start, now, git, api)
+            exact = False
+        if exact:
+            verify_exact_448_anchor(anchor, git)
+            verify_reviewed_child(child, source, start, now, git, api, expected_number=448)
+            if child != source:
+                need(required_push_ci(child, api, require_web_smoke=True))
+        else:
+            verify_reviewed_child(child, source, start, now, git, api)
         previous = child
     need(history and history[-1].split() == [source.encode(), base.encode()])
     return len(history)

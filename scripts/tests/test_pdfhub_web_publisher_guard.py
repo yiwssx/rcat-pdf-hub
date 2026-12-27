@@ -354,3 +354,51 @@ class DependencyPublicationHistoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class Exact448ReviewTests(unittest.TestCase):
+    def test_exact_projection_requires_pr_448(self):
+        from unittest.mock import patch
+        def git(*args): return b"3"*40
+        for number in (447,449):
+            with patch.object(guard,"reviewed_merge") as review,self.assertRaises(ValueError):
+                guard.verify_reviewed_child(SOURCE,SOURCE,NOW,NOW,git,
+                    lambda _: [{"number":number,"head":{"sha":"4"*40}}],expected_number=448)
+            review.assert_not_called()
+        with patch.object(guard,"reviewed_merge") as review:
+            guard.verify_reviewed_child(SOURCE,SOURCE,NOW,NOW,git,
+                lambda _: [{"number":448,"head":{"sha":"4"*40}}],expected_number=448)
+            self.assertEqual(review.call_args.kwargs["number"],448)
+
+    def test_exact_historical_edge_checks_prior_web_push_ci(self):
+        from unittest.mock import patch, Mock
+        intermediate="5"*40
+        def git(*args):
+            if args[0]=="rev-list":
+                return f"{intermediate} {BASE}\n{SOURCE} {intermediate}\n".encode()
+            return args[1][:40].encode()
+        scope=Mock();scope.EXACT_448=frozenset({"exact-reviewed-web-pr-448"})
+        scope.component_lineage_edge.side_effect=[scope.EXACT_448,frozenset({"ordinary"})]
+        with patch.object(guard,"component_scope_module",return_value=scope), \
+             patch.object(guard,"verify_reviewed_child") as review, \
+             patch.object(guard,"verify_exact_448_anchor"), \
+             patch.object(guard,"required_push_ci",return_value=False) as ci, self.assertRaises(ValueError):
+            guard.reviewed_main(BASE,intermediate,SOURCE,NOW,NOW,git,None,component=True)
+        self.assertEqual(review.call_args.kwargs["expected_number"],448)
+        ci.assert_called_once_with(intermediate,None,require_web_smoke=True)
+
+    def test_exact_448_requires_separately_enrolled_tooling_anchor(self):
+        anchor="6"*40
+        paths=sorted(guard.EXACT_448_TOOLING_PATHS)
+        valid=b"".join(b":100644 100644 "+b"3"*40+b" "+b"4"*40+b" M\0"+path+b"\0" for path in paths)
+        def git(*args):
+            if args[0]=="rev-list":
+                return (anchor+" "+guard.EXACT_448_PRE_TOOLING).encode()
+            return valid
+        guard.verify_exact_448_anchor(anchor,git)
+        with self.assertRaises(ValueError):
+            guard.verify_exact_448_anchor(guard.EXACT_448_PRE_TOOLING,git)
+        for changed in (valid+b":100644 100644 "+b"3"*40+b" "+b"4"*40+b" M\0apps/web/package.json\0",
+                        valid.replace(b"100644 100644",b"100644 100755",1),
+                        valid.replace(paths[0],b"scripts/unreviewed.py",1)):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                guard.verify_exact_448_anchor(anchor,lambda *a: git(*a) if a[0]=="rev-list" else changed)
