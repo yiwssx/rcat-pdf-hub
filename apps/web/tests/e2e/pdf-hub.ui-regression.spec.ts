@@ -1,4 +1,5 @@
-import { expect, Page, test } from "@playwright/test";
+import { expect, type Locator, Page, test } from "@playwright/test";
+import { createJiti } from "jiti";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { authConfigFixture, emptyLibraryPage, integrationStatusFixture, operatorIdentityFixture } from "./api-fixtures";
@@ -109,6 +110,239 @@ async function automatedAccessibilityFindings(page: Page): Promise<Accessibility
 
 test.beforeEach(async ({ page }) => {
   await installWorkspaceMocks(page);
+});
+
+async function measureContrast(locator: Locator, foreground: string) {
+  return locator.evaluate((element, property) => {
+    const parseColor = (color: string) => {
+      const match = color.match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/);
+      if (!match) throw new Error(`Expected sRGB, got ${color}`);
+      return { rgb: match.slice(1, 4).map(Number), alpha: Number(match[4] ?? 1) };
+    };
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map(value => {
+        const v = value / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const ink = parseColor(getComputedStyle(element).getPropertyValue(property));
+    if (ink.alpha !== 1) throw new Error("Expected opaque foreground");
+
+    // The outline sits outside the control. Composite solid layers in sRGB
+    // before computing luminance, stopping only at an opaque backing color.
+    const background = [0, 0, 0];
+    let remaining = 1;
+    let backdrop: Element | null = property === "outline-color" ? element.parentElement : element;
+    while (backdrop && remaining > 0) {
+      const style = getComputedStyle(backdrop);
+      if (style.backgroundImage !== "none" || style.opacity !== "1") throw new Error("Unsupported contrast backdrop");
+      const { rgb, alpha } = parseColor(style.backgroundColor);
+      rgb.forEach((value, i) => { background[i] += remaining * alpha * value; });
+      remaining *= 1 - alpha;
+      backdrop = backdrop.parentElement;
+    }
+    if (remaining !== 0) throw new Error("No opaque backing color");
+    const a = luminance(ink.rgb);
+    const b = luminance(background);
+    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+  }, foreground);
+}
+
+async function expectContrast(locator: Locator, foreground = "color", minimum = 4.5) {
+  const ratio = await measureContrast(locator, foreground);
+  expect(ratio, `${locator} ${foreground} contrast`).toBeGreaterThanOrEqual(minimum);
+}
+
+test("UI-B2 contrast accounts for translucent surfaces and rejects unknown backdrops", async ({ page }) => {
+  await page.setContent('<main style="background: black"><button style="color: black; background: rgba(255,255,255,.5)">Test</button></main>');
+  const button = page.getByRole("button");
+  expect(await measureContrast(button, "color")).toBeCloseTo(5.28, 2);
+  await button.evaluate(el => { el.style.backgroundImage = "linear-gradient(black, white)"; });
+  await expect(measureContrast(button, "color")).rejects.toThrow("Unsupported contrast backdrop");
+});
+
+test("UI-B2 scoped shadcn sizes resolve under the built cascade", async ({ page }) => {
+  // Use the built stylesheet URLs and a static React tree, without app hydration.
+  const load = createJiti(__filename, { jsx: true, alias: { "@": process.cwd() } });
+  const { foundationSample } = load("../design-lab/foundation.tsx") as typeof import("../design-lab/foundation");
+  await page.goto("/admin/login");
+  const links = await page.locator('link[rel="stylesheet"]').evaluateAll(nodes => nodes.map(n => n.outerHTML).join(""));
+  await page.setContent(`<!doctype html><html lang="th"><head>${links}</head><body>${foundationSample()}</body></html>`);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await automatedAccessibilityFindings(page)).toEqual([]);
+  const input = page.getByRole("textbox", { name: "ชื่อไฟล์ PDF" });
+  const small = page.getByRole("button", { name: "ย้อนกลับ" });
+  const link = page.getByRole("link", { name: "ดูผลลัพธ์" });
+  const icon = page.getByRole("button", { name: "เลื่อนขึ้น" });
+  const download = page.getByRole("button", { name: "ดาวน์โหลด" });
+  const remove = page.getByRole("button", { name: "ลบ" });
+  const variants = [
+    { control: input, height: 48, weight: "400" },
+    { control: small, height: 44, weight: "600" },
+    { control: download, height: 48, weight: "600" },
+    { control: link, height: 48, weight: "600" },
+    { control: remove, height: 52, weight: "600" },
+    { control: icon, height: 44, weight: "600" },
+  ];
+  await expect(download).toBeDisabled();
+  await expect(icon.locator("svg")).toHaveAttribute("aria-hidden", "true");
+  await expect(input).toHaveCSS("font-family", /RCAT Looped/);
+  await expect(page.locator("label")).toHaveCSS("font-weight", "600");
+  await expect(page.locator("label")).toHaveCSS("font-size", "16px");
+  await expect(link).toHaveCSS("text-decoration-line", "none");
+  await expect(page.getByRole("main")).toHaveCSS("line-height", "28.05px");
+  await page.keyboard.press("Tab");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS("outline-style", "solid");
+  await expect(input).toHaveCSS("outline-width", "3px");
+  await expectContrast(input, "outline-color", 3);
+  const filename = "สรุปคำสั่งฉบับที่_๑๒.pdf";
+  await input.fill(filename);
+  await page.keyboard.press("Tab");
+  await expect(small).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#finish")).toBeFocused();
+
+  for (const { control } of variants) {
+    await expectContrast(control);
+  }
+  await expectContrast(input, "border-top-color", 3);
+  const normal = await small.evaluate(el => getComputedStyle(el).backgroundColor);
+  await small.hover();
+  const hover = await small.evaluate(el => getComputedStyle(el).backgroundColor);
+  expect(hover).not.toBe(normal);
+  await expectContrast(small);
+  await page.mouse.down();
+  await expectContrast(small);
+  const active = await small.evaluate(el => getComputedStyle(el).backgroundColor);
+  await page.mouse.up();
+  expect([normal, hover]).not.toContain(active);
+  await page.mouse.move(0, 0);
+  await input.evaluate(el => el.setAttribute("aria-invalid", "true"));
+  await expectContrast(input, "border-top-color", 3);
+  await expect(input).toHaveCSS("border-top-color", "rgb(165, 27, 49)");
+  await icon.evaluate(el => el.setAttribute("aria-pressed", "true"));
+  await expectContrast(icon);
+  await expect(icon).toHaveCSS("background-color", "rgb(238, 234, 255)");
+
+  for (const scale of [1, 2]) {
+    await page.evaluate(value => { document.documentElement.style.fontSize = `${value * 100}%`; }, scale);
+    for (const width of [320, 390, 479, 480, 481, 768, 1024, 1120, 1121, 1366, 1440, 1649]) {
+      await page.setViewportSize({ width, height: 844 });
+      // Single-line native inputs scroll long values. Check both ends and the full stored value.
+      if (scale === 2 && width === 320) {
+        await input.press("End");
+        await expect.poll(() => input.evaluate(el => (el as HTMLInputElement).selectionStart)).toBe(filename.length);
+        await expect.poll(() => input.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+        await input.press("Home");
+        await expect.poll(() => input.evaluate(el => el.scrollLeft)).toBe(0);
+        await expect(input).toHaveValue(filename);
+        await input.fill("ปีนี้.pdf");
+      }
+      const context = `${width}px at ${scale * 100}%`;
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", `${(width <= 480 ? 24 : 32) * scale}px`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), context).toBe(false);
+      await Promise.all(variants.map(async ({ control, height, weight }) => {
+        const metrics = await control.evaluate(el => {
+          const style = getComputedStyle(el);
+          return {
+            font: style.fontSize, weight: style.fontWeight, height: el.getBoundingClientRect().height,
+            clipped: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1,
+          };
+        });
+        expect(metrics, `${context} ${control}`).toEqual({ font: `${16 * scale}px`, weight, height: height * scale, clipped: false });
+      }));
+    }
+  }
+});
+
+test("UI-B2 Merge adapter preserves accessible names, CTA clearance and contrast", async ({ page }) => {
+  const files = ["รายงานผล_๑.pdf", "ภาคผนวก_๒.pdf"].map((original_name, index) => ({
+    id: `file-pdf-${index + 1}`, original_name, content_type: "application/pdf", size: 4096,
+    sha256: "a".repeat(64), created_at: "2026-08-31T08:00:00Z", expires_at: null, source_system: "smoke-test",
+  }));
+  await page.route("**/api/v1/files?limit=200&offset=0", route => route.fulfill({ json: files }));
+  await page.goto("/tools/merge-pdf");
+  const main = page.getByRole("main");
+  await expect(main).toHaveAttribute("data-rcat-ui", "v1");
+  for (const file of files) await page.getByRole("checkbox", { name: file.original_name }).check();
+  const next = page.getByRole("button", { name: /ตั้งค่าและดำเนินการ/ });
+  await expect(next).toBeEnabled();
+  expect(await automatedAccessibilityFindings(page)).toEqual([]);
+  await expectContrast(next);
+  await expectContrast(page.getByRole("searchbox"), "border-top-color", 3);
+  await expectContrast(main.getByText("application/pdf").first());
+  const moveDown = page.getByRole("button", { name: `เลื่อน ${files[0].original_name} ลง` });
+  await expectContrast(moveDown);
+  // A hovered row paints over the translucent review card. Exercise both backdrops.
+  await page.mouse.move(1, 1);
+  await next.focus();
+  await page.keyboard.press("Tab");
+  await expect(moveDown).toBeFocused();
+  const focused = moveDown.and(page.locator(":focus-visible"));
+  await expectContrast(focused, "outline-color", 3);
+  await moveDown.hover();
+  await expectContrast(focused, "outline-color", 3);
+  for (const [width, height] of [[799, 844], [800, 844], [801, 844], [1366, 739], [1366, 740], [1366, 741]]) {
+    await page.setViewportSize({ width, height });
+    await expect(next).toHaveCSS("position", width <= 800 || height <= 740 ? "fixed" : "static");
+    await expect(next).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("UI-A3 Merge CTA focus is unobscured when reversing at 200% desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const files = [
+    "รายงานผลการจัดทำโครงการและรายละเอียดประกอบการตรวจรับ_๑.pdf",
+    "ภาคผนวกข้อมูลสำหรับการตรวจสอบรายการเอกสาร_๒.pdf",
+    "เอกสารประกอบการเรียนการสอนและประเมินผล_๓.pdf",
+  ].concat(Array.from({length: 5}, (_, i) => `เอกสารประกอบการตรวจรับและรายละเอียด_ส่วนที่${i+4}.pdf`)).map((original_name, index) => ({
+    id: `file-pdf-${index + 1}`, original_name, content_type: "application/pdf", size: 4096,
+    sha256: "a".repeat(64), created_at: "2026-08-31T08:00:00Z", expires_at: null, source_system: "smoke-test",
+  }));
+  await page.route("**/api/v1/files?limit=200&offset=0", route => route.fulfill({ json: files }));
+  await page.goto("/tools/merge-pdf");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.evaluate(() => document.fonts.ready);
+  for (const file of files) await page.getByRole("checkbox", { name: file.original_name }).check();
+  const next = page.getByRole("button", { name: /ตั้งค่าและดำเนินการ/ });
+  const moveDown = page.getByRole("button", { name: `เลื่อน ${files[0].original_name} ลง` });
+  await next.focus();
+  await page.keyboard.press("Tab");
+  await expect(moveDown).toBeFocused();
+  // Scroll the review list while focus remains on its first action, as a keyboard user may do.
+  await next.evaluate(el => {
+    const topbar = document.querySelector(".v4Topbar")!;
+    for (let pass = 0; pass < 4; pass++) {
+      window.scrollBy(0, el.getBoundingClientRect().top - topbar.getBoundingClientRect().bottom + 12);
+    }
+  });
+  await expect(moveDown).toBeFocused();
+  const obscuredBefore = await next.evaluate(el => el.getBoundingClientRect().top < document.querySelector(".v4Topbar")!.getBoundingClientRect().bottom);
+  expect(obscuredBefore, "Precondition: the review CTA is partly behind the sticky header before reverse focus").toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  await expect(next).toBeFocused();
+  const geometry = await next.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const margin = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset);
+    const header = document.querySelector(".v4Topbar")!;
+    return { top: rect.top - margin, bottom: rect.bottom + margin, headerBottom: header.getBoundingClientRect().bottom,
+      viewportBottom: window.innerHeight, hit: el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)) };
+  });
+  expect(geometry, JSON.stringify(geometry)).toMatchObject({ hit: true });
+  expect(geometry.top, JSON.stringify(geometry)).toBeGreaterThanOrEqual(geometry.headerBottom);
+  expect(geometry.bottom, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.viewportBottom);
+  const status = page.getByRole("status", { name: "สถานะการจัดลำดับไฟล์" });
+  await expect(status).toHaveText("");
+  await moveDown.click();
+  await expect(status).toHaveText(`ย้าย ${files[0].original_name} ไปตำแหน่ง 2 จาก ${files.length}`);
+  await page.getByRole("button", { name: `นำ ${files[0].original_name} ออก` }).click();
+  await expect(status).toHaveText(`นำ ${files[0].original_name} ออก เหลือ ${files.length - 1} รายการ`);
 });
 
 test("shows the RCAT PDF Hub emblem as the shared brand icon", async ({ page }) => {

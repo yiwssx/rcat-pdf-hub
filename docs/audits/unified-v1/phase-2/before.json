@@ -1,0 +1,727 @@
+{
+  "browser": "151.0.7922.34",
+  "variant": "before",
+  "loads": [
+    {
+      "kind": "cold",
+      "cls": 0.004000507839651799,
+      "lcp": 588,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 29900, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 26436, 26136]
+      ],
+      "resourceTransfer": 292931
+    },
+    {
+      "kind": "warm",
+      "cls": 0.002300182680005082,
+      "lcp": 288,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 0, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 0, 26136]
+      ],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.004000507839651799,
+      "lcp": 468,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 29900, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 26436, 26136]
+      ],
+      "resourceTransfer": 292931
+    },
+    {
+      "kind": "warm",
+      "cls": 0.002300182680005082,
+      "lcp": 192,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 0, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 0, 26136]
+      ],
+      "resourceTransfer": 3687
+    },
+    {
+      "kind": "cold",
+      "cls": 0.004000507839651799,
+      "lcp": 428,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 29900, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 26436, 26136]
+      ],
+      "resourceTransfer": 292931
+    },
+    {
+      "kind": "warm",
+      "cls": 0.002300182680005082,
+      "lcp": 140,
+      "fonts": [
+        ["noto-sans-thai-looped-thai-wght-normal.0poj9-_grgpic.woff2", 0, 29600],
+        ["noto-sans-thai-looped-latin-wght-normal.3304pkkyycgc_.woff2", 0, 26136]
+      ],
+      "resourceTransfer": 3687
+    }
+  ],
+  "screens": [
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "400", "normal", "2324.66px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "24px", "36px", "700", "normal", "36px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "52px", "52px", "9px 8px", "0px none rgb(255, 255, 255)", "14px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "600", "normal", "112.188px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(227, 232, 240)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "27.2px", "400", "normal", "45.1875px", "44px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [124, 126.1875, 44, 44],
+            [174, 126.1875, 44, 44],
+            [224, 126.1875, 44, 44]
+          ],
+          [
+            [124, 126.1875, 44, 44],
+            [174, 126.1875, 44, 44],
+            [224, 126.1875, 44, 44]
+          ],
+          [
+            [124, 154.234375, 44, 44],
+            [174, 154.234375, 44, 44],
+            [224, 154.234375, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 320,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-320-1x.png",
+      "sha256": "e97f125bac9064fe45c7687ec8ae9439959b9bece8d3221b0f33196d9e2177c4"
+    },
+    {
+      "width": 320,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "400", "normal", "7182.17px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "48px", "72px", "700", "normal", "72px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "28px", "46.2px", "400", "normal", "92.375px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "123.594px", "52px", "9px 16px", "0px none rgb(255, 255, 255)", "14px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "600", "normal", "504.844px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(227, 232, 240)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "54.4px", "400", "normal", "88px", "88px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [8, 522.84375, 72, 88],
+            [92, 522.84375, 72, 88],
+            [176, 522.84375, 72, 88]
+          ],
+          [
+            [8, 522.84375, 72, 88],
+            [92, 522.84375, 72, 88],
+            [176, 522.84375, 72, 88]
+          ],
+          [
+            [8, 522.84375, 72, 88],
+            [92, 522.84375, 72, 88],
+            [176, 522.84375, 72, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 320,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "merge-pdf/after-320-2x.png",
+      "sha256": "6c58ccf022eee2a30ea0d237fa62f2cb90cef0af16237e91f77eea5d37754399"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "400", "normal", "2100.28px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "24px", "36px", "700", "normal", "36px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "52px", "52px", "9px 8px", "0px none rgb(255, 255, 255)", "14px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "600", "normal", "84.1406px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(227, 232, 240)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "27.2px", "400", "normal", "45.1875px", "44px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [194, 98.140625, 44, 44],
+            [244, 98.140625, 44, 44],
+            [294, 98.140625, 44, 44]
+          ],
+          [
+            [194, 98.140625, 44, 44],
+            [244, 98.140625, 44, 44],
+            [294, 98.140625, 44, 44]
+          ],
+          [
+            [194, 126.1875, 44, 44],
+            [244, 126.1875, 44, 44],
+            [294, 126.1875, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "merge-pdf/after-390-1x.png",
+      "sha256": "f77acb7a35d095156822bd47f58930ee2e8a914680f8fb33ce616a83cf3eb1b5"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "400", "normal", "6212.89px", "auto", "22px 15px 40px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "48px", "72px", "700", "normal", "72px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "70.7969px", "52px", "9px 16px", "0px none rgb(255, 255, 255)", "14px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "600", "normal", "448.75px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(227, 232, 240)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "54.4px", "400", "normal", "88px", "88px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [30, 466.75, 88, 88],
+            [130, 466.75, 88, 88],
+            [230, 466.75, 88, 88]
+          ],
+          [
+            [30, 466.75, 88, 88],
+            [130, 466.75, 88, 88],
+            [230, 466.75, 88, 88]
+          ],
+          [
+            [30, 522.84375, 88, 88],
+            [130, 522.84375, 88, 88],
+            [230, 522.84375, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 390,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "merge-pdf/after-390-2x.png",
+      "sha256": "1f78b84eb4fae33220d0c5d162b8a5c79ca701986815967922231a84ad1c01f1"
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "400", "normal", "1612.05px", "auto", "32px 23.04px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "52px", "52px", "9px 22px", "0px none rgb(255, 255, 255)", "14px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "600", "normal", "56.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(227, 232, 240)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "27.2px", "400", "normal", "45.1875px", "44px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [465.9375, 12.046875, 44, 44],
+            [515.9375, 12.046875, 44, 44],
+            [565.9375, 12.046875, 44, 44]
+          ],
+          [
+            [465.9375, 12.046875, 44, 44],
+            [515.9375, 12.046875, 44, 44],
+            [565.9375, 12.046875, 44, 44]
+          ],
+          [
+            [465.9375, 12.046875, 44, 44],
+            [515.9375, 12.046875, 44, 44],
+            [565.9375, 12.046875, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 768,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-768-1x.png",
+      "sha256": "2e5387055376f4b9777695cac8aacf8fcaa0908021024bb4b40fed5adf8a1260"
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "400", "normal", "4086.34px", "auto", "32px 23.04px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "70.7969px", "52px", "9px 22px", "0px none rgb(255, 255, 255)", "14px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "600", "normal", "224.375px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(227, 232, 240)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "54.4px", "400", "normal", "88px", "88px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [287.9375, 246.375, 88, 88],
+            [387.9375, 246.375, 88, 88],
+            [487.9375, 246.375, 88, 88]
+          ],
+          [
+            [287.9375, 246.375, 88, 88],
+            [387.9375, 246.375, 88, 88],
+            [487.9375, 246.375, 88, 88]
+          ],
+          [
+            [287.9375, 246.375, 88, 88],
+            [387.9375, 246.375, 88, 88],
+            [487.9375, 246.375, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 768,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-768-2x.png",
+      "sha256": "903093367f08848eb3bdbd7c50295393a6f31d66bb3c8c9ebda95e306ae31805"
+    },
+    {
+      "width": 1024,
+      "height": 844,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "400", "normal", "1368.03px", "auto", "32px 30.72px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44.3906px", "44px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "600", "normal", "56.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(227, 232, 240)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "27.2px", "400", "normal", "45.1875px", "44px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [704.5625, 12.046875, 44, 44],
+            [754.5625, 12.046875, 44, 44],
+            [804.5625, 12.046875, 44, 44]
+          ],
+          [
+            [704.5625, 12.046875, 44, 44],
+            [754.5625, 12.046875, 44, 44],
+            [804.5625, 12.046875, 44, 44]
+          ],
+          [
+            [704.5625, 12.046875, 44, 44],
+            [754.5625, 12.046875, 44, 44],
+            [804.5625, 12.046875, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1024,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-1024-1x.png",
+      "sha256": "67e29afb1cdf96a6051f7c421756c056f283e026488f10a995ec288f0e33997e"
+    },
+    {
+      "width": 1024,
+      "height": 844,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "400", "normal", "4644.11px", "auto", "32px 30.72px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "28px", "46.2px", "400", "normal", "92.375px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "600", "normal", "168.281px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(227, 232, 240)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "54.4px", "400", "normal", "88px", "88px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [522.5625, 190.28125, 88, 88],
+            [622.5625, 190.28125, 88, 88],
+            [722.5625, 190.28125, 88, 88]
+          ],
+          [
+            [522.5625, 190.28125, 88, 88],
+            [622.5625, 190.28125, 88, 88],
+            [722.5625, 190.28125, 88, 88]
+          ],
+          [
+            [522.5625, 190.28125, 88, 88],
+            [622.5625, 190.28125, 88, 88],
+            [722.5625, 190.28125, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1024,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-1024-2x.png",
+      "sha256": "ce54a4f4bebf4cccdad709af69991bd6f40677c33177cd238df05525ed6bd1dd"
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "400", "normal", "1107.38px", "auto", "32px 40.98px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44.3906px", "44px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "600", "normal", "28.0469px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(227, 232, 240)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "27.2px", "400", "normal", "45.1875px", "44px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [846.0625, 6, 44, 44],
+            [896.0625, 6, 44, 44],
+            [946.0625, 6, 44, 44]
+          ],
+          [
+            [846.0625, 6, 44, 44],
+            [896.0625, 6, 44, 44],
+            [946.0625, 6, 44, 44]
+          ],
+          [
+            [846.0625, 6, 44, 44],
+            [896.0625, 6, 44, 44],
+            [946.0625, 6, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1366,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "merge-pdf/after-1366-1x.png",
+      "sha256": "b95fa3895277ca1e1c0f007b1d75789fe77ee9a283c67c42a19167fde3925485"
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "400", "normal", "3185.25px", "auto", "32px 40.98px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "600", "normal", "224.375px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(227, 232, 240)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "54.4px", "400", "normal", "88px", "88px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [664.0625, 80.1875, 88, 88],
+            [764.0625, 80.1875, 88, 88],
+            [864.0625, 80.1875, 88, 88]
+          ],
+          [
+            [664.0625, 80.1875, 88, 88],
+            [764.0625, 80.1875, 88, 88],
+            [864.0625, 80.1875, 88, 88]
+          ],
+          [
+            [664.0625, 80.1875, 88, 88],
+            [764.0625, 80.1875, 88, 88],
+            [864.0625, 80.1875, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1366,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-1366-2x.png",
+      "sha256": "44ac875c4d058dd10b9e132ecf60c7f417cc8e55be92caadb8e45c84c4cb1870"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "400", "normal", "1107.38px", "auto", "32px 43.2px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44.3906px", "44px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "600", "normal", "28.0469px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(227, 232, 240)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "27.2px", "400", "normal", "45.1875px", "44px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [915.625, 6, 44, 44],
+            [965.625, 6, 44, 44],
+            [1015.625, 6, 44, 44]
+          ],
+          [
+            [915.625, 6, 44, 44],
+            [965.625, 6, 44, 44],
+            [1015.625, 6, 44, 44]
+          ],
+          [
+            [915.625, 6, 44, 44],
+            [965.625, 6, 44, 44],
+            [1015.625, 6, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1440,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-1440-1x.png",
+      "sha256": "b9f0794c3c6cf2ad8ea99c38a672fc23d74d6310e59fbedced8f736a7b5a338f"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "400", "normal", "2818.78px", "auto", "32px 43.2px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "600", "normal", "168.281px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(227, 232, 240)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "54.4px", "400", "normal", "88px", "88px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [733.625, 52.140625, 88, 88],
+            [833.625, 52.140625, 88, 88],
+            [933.625, 52.140625, 88, 88]
+          ],
+          [
+            [733.625, 52.140625, 88, 88],
+            [833.625, 52.140625, 88, 88],
+            [933.625, 52.140625, 88, 88]
+          ],
+          [
+            [733.625, 52.140625, 88, 88],
+            [833.625, 52.140625, 88, 88],
+            [933.625, 52.140625, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1440,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-1440-2x.png",
+      "sha256": "980b9ec0f466a6933177bcd637c4c4c345318e009f26c9e562a292df512586fb"
+    },
+    {
+      "width": 1649,
+      "height": 925,
+      "scale": 1,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "400", "normal", "1107.38px", "auto", "32px 46px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "48px", "700", "normal", "48px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "14px", "23.1px", "400", "normal", "23.0938px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44.3906px", "44px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "17px", "28.05px", "600", "normal", "28.0469px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "26.4px", "600", "normal", "44px", "44px", "0px", "1px solid rgb(227, 232, 240)", "10px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "16px", "27.2px", "400", "normal", "45.1875px", "44px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [1066, 6, 44, 44],
+            [1116, 6, 44, 44],
+            [1166, 6, 44, 44]
+          ],
+          [
+            [1066, 6, 44, 44],
+            [1116, 6, 44, 44],
+            [1166, 6, 44, 44]
+          ],
+          [
+            [1066, 6, 44, 44],
+            [1116, 6, 44, 44],
+            [1166, 6, 44, 44]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1649,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-1649-1x.png",
+      "sha256": "41d5e17d992e545f6419eee1037a3eaf14069450a514bd869cd6aebf83edcf45"
+    },
+    {
+      "width": 1649,
+      "height": 925,
+      "scale": 2,
+      "screen": {
+        "metrics": {
+          "main": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "400", "normal", "2706.59px", "auto", "32px 46px 76px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "h1": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "64px", "96px", "700", "normal", "96px", "0px", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3RecentFile small": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "28px", "46.2px", "400", "normal", "46.1875px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeNextAction": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "9px 22px", "0px none rgb(255, 255, 255)", "10px", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0) linear-gradient(135deg, color(srgb 0.348 0.312471 0.929647), rgb(85, 70, 232)) repeat scroll 0% 0% / auto padding-box border-box"],
+          ".v3IntakeReview strong": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "34px", "56.1px", "600", "normal", "168.281px", "auto", "0px", "0px none rgb(25, 33, 57)", "0px", "rgb(25, 33, 57)", "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box"],
+          ".mergeActions button:not(:disabled)": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "52.8px", "600", "normal", "88px", "88px", "0px", "1px solid rgb(227, 232, 240)", "20px", "rgb(25, 33, 57)", "rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box"],
+          "input[type=search]": ["\"RCAT Merge Looped\", \"Noto Sans Thai\", sans-serif", "32px", "54.4px", "400", "normal", "88px", "88px", "8px 10px", "1px solid rgb(224, 227, 237)", "11px", "rgb(25, 33, 57)", "rgb(251, 252, 255) none repeat scroll 0% 0% / auto padding-box border-box"]
+        },
+        "rows": [
+          [
+            [884, 52.140625, 88, 88],
+            [984, 52.140625, 88, 88],
+            [1084, 52.140625, 88, 88]
+          ],
+          [
+            [884, 52.140625, 88, 88],
+            [984, 52.140625, 88, 88],
+            [1084, 52.140625, 88, 88]
+          ],
+          [
+            [884, 52.140625, 88, 88],
+            [984, 52.140625, 88, 88],
+            [1084, 52.140625, 88, 88]
+          ]
+        ],
+        "metadataColor": "rgb(25, 33, 57)",
+        "selectedBackground": "rgb(238, 234, 255)",
+        "width": 1649,
+        "faces": [
+          {
+            "familyName": "Noto Sans Thai Looped",
+            "postScriptName": "NotoSansThaiLooped-Regular",
+            "isCustomFont": true,
+            "glyphCount": 95
+          }
+        ],
+        "clippedFilenames": 0
+      },
+      "file": "phase-2/before-1649-2x.png",
+      "sha256": "46d0180eb0fa0d90dc7fd0525b01e0c4af935456902a2ee3fb7cacd3ca9cd690"
+    }
+  ],
+  "fixtureNames": ["รายงาน_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf", "สรุปผล_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf", "ภาคผนวก_การประชุมครั้งที่_๑๒_ฝ่ายจัดซื้อและบำรุงรักษา_RCAT-AnnualReport2026-FinalRevision03.pdf"]
+}

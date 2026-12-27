@@ -3,6 +3,11 @@
  * existing production document workspace while migration is incremental. */
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities);
+@import "../components/ui/foundation.css";
+
+/* Exclude experimental markup from the production utility scan. */
+@source not "../tests/design-lab";
+@source not "../tests/e2e/design-baseline.spec.ts";
 
 @theme inline {
   --color-background: #f5f7fb;
@@ -17,4 +22,20 @@
   --radius-md: 0.625rem;
   --radius-lg: 0.875rem;
   --font-sans: "Noto Sans Thai", "Leelawadee UI", Tahoma, Arial, sans-serif;
+}
+
+/* Namespaced opt-in aliases. Existing utilities keep the legacy theme. */
+@theme inline {
+  --color-rcat-ink: var(--rcat-ink);
+  --color-rcat-action: var(--rcat-action);
+  --color-rcat-surface: var(--rcat-surface);
+  --color-rcat-focus: var(--rcat-focus);
+  --font-rcat: var(--rcat-family);
+  --text-rcat-body: var(--rcat-body);
+  --text-rcat-control: var(--rcat-control);
+  --text-rcat-meta: var(--rcat-meta);
+  --radius-rcat-control: var(--rcat-radius-control);
+  --spacing-rcat-target: var(--rcat-target);
+  --breakpoint-rcat-compact: 30rem;
+  --breakpoint-rcat-wide: 70rem;
 }
