@@ -129,6 +129,11 @@ elif [[ $# != 0 ]]; then
                 # Verify the fixed pre-attempt anchor, never a partial tip.
                 [[ "$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-predecessor \
                     "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "$baseline_source")" == "$baseline_source" ]] || die "Recovery predecessor differs"
+            elif [[ "$exact448_recovery" == 1 ]]; then
+                # An unsettled successor is not a signed tip. The verifier
+                # independently validates the exact root-enrolled predecessor.
+                baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-predecessor \
+                    "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${PDFHUB_STAGE_PRODUCT_BRIDGE:?}")"
             else
                 [[ "$recovery_mode" == ORDINARY ]] || die "Unknown build recovery mode"
                 baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-tip \

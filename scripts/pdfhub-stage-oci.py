@@ -11,7 +11,9 @@ import json
 import os
 import stat
 from pathlib import Path
+from datetime import datetime, timezone
 import re
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -599,6 +601,48 @@ def verify_component_web_bridge(tip, candidate, git):
     require(re.fullmatch(rb"[a-f0-9]{40}",old) and old==new, "Component bridge changes Web build context")
 
 
+EXACT448_BRIDGE = "0d74d672248087e1d5a83e15348d98f0877a967c"
+
+
+def exact448_pending_predecessor(output, raw_reservation, reservation, read, protected):
+    """Read the enrolled historical predecessor, not an unsettled successor.
+
+    Only the private recovery path may use this projection; it neither creates
+    an attempt nor certifies a candidate. Ordinary tip traversal still requires
+    all five signed candidate files. The receiver remains unchanged.
+    """
+    deadline = runpy.run_path(str(Path(__file__).with_name("pdfhub-web-build-deadline.py")))
+    raw = deadline["protected_path"](deadline["EXACT448_FILE"])
+    _, seal, window = deadline["exact448_window"](raw, os.environ, [], datetime.now(timezone.utc))
+    require(os.environ.get("PDFHUB_BUILD_WINDOW_SEAL") == seal
+            and output == Path(os.environ["PDFHUB_STAGE_OUTPUT_ROOT"])
+            and output == Path(os.environ["HOME"])/"rcat-pdfhub-stage"/"output",
+            "Exact recovery predecessor enrollment differs")
+    expected = dict(kind="rcat.pdfhub.web.next-build.attempt.v1",
+                    baseline=window["baseline"], bridge=window["bridge"],
+                    source=window["source"], run_id=window["run_id"],
+                    artifact_id=window["artifact_id"], wrapper_digest=window["wrapper_digest"],
+                    deployment_authorized=False)
+    require(reservation == expected
+            and json.loads(raw_reservation,object_pairs_hook=deadline["unique"]) == expected
+            and hashlib.sha256(raw_reservation).hexdigest() == window["attempt_sha256"],
+            "Exact recovery original reservation differs")
+    marker = output/("web-next-build-"+window["baseline"]+".exact448-recovery-attempt.json")
+    candidates = [p for p in output.iterdir() if p.name.startswith("pdfhub-stage-web-"+window["source"][:12]+"-")]
+    if not os.path.lexists(marker):
+        require(not candidates, "Unreserved exact recovery candidate")
+    else:
+        record = dict(kind="rcat.pdfhub.web.exact448-recovery-attempt.v1",
+                      original_attempt_sha256=window["attempt_sha256"], window_sha256=seal,
+                      source=window["source"], deployment_authorized=False)
+        require(read(marker)==json.dumps(record,sort_keys=True,separators=(",",":")).encode("ascii")
+                and len(candidates)<=1, "Exact recovery reservation or candidate differs")
+        for candidate in candidates:
+            require(re.fullmatch("pdfhub-stage-web-"+window["source"][:12]+r"-[A-Za-z0-9]{6}",candidate.name),
+                    "Invalid exact recovery candidate name")
+            protected(candidate,True)
+
+
 def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_bridge=None, product_bridge=None, component_bridge=None, component_git=None):
     """Verify the builder's signed history up to the separately enrolled bridge.
 
@@ -650,12 +694,18 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_
     tip=web_anchor()
     seen={k:{v} for k,v in tip.items()}
     while tip["source"]!=bridge:
-        if bridge is not None and (component_edge(tip,bridge) or (bridge in (api_bridge,product_bridge) and api_edge(tip,bridge))):
+        if bridge is not None and bridge in (api_bridge,product_bridge) and api_edge(tip,bridge):
             return tip
         marker=output/("web-next-build-"+tip["source"]+".attempt.json")
-        if bridge is None and not os.path.lexists(marker):
-            break
-        reservation=json.loads(read(marker))
+        if not os.path.lexists(marker):
+            if bridge is None:
+                break
+            # Verify separately enrolled component bridges only at the
+            # terminal authenticated publication tip, never the initial anchor.
+            if component_edge(tip,bridge):
+                return tip
+        raw_reservation=read(marker)
+        reservation=json.loads(raw_reservation)
         if tip == web_anchor() and first_bridge is not None:
             require(reservation["bridge"] == first_bridge or component_edge(tip,reservation["bridge"]), "Unexpected first tooling bridge")
         source=reservation["source"]
@@ -668,6 +718,17 @@ def published_predecessor(output, public_key, bridge, *, first_bridge=None, api_
                 and re.fullmatch(r"[0-9a-f]{40}",source) and source not in seen["source"]
                 and (tip==web_anchor() or reservation["bridge"]==tip["source"] or api_edge(tip,reservation["bridge"]) or component_edge(tip,reservation["bridge"])),
                 "Broken Web build history")
+        # A recovery of a specific signed source intentionally retains the
+        # old one-use attempt. The explicitly requested bridge is before that
+        # successor. Verify the exact root-bound recovery and return only its
+        # already authenticated predecessor. Never do this for a generic tip.
+        if (bridge == component_bridge == EXACT448_BRIDGE
+                and tip["source"] == API_WEB_SOURCE
+                and os.environ.get("PDFHUB_BUILD_WINDOW_SEAL")):
+            require(reservation["bridge"] == bridge and component_edge(tip,bridge),
+                    "Exact recovery component bridge differs")
+            exact448_pending_predecessor(output,raw_reservation,reservation,read,protected)
+            return tip
         candidates=[p for p in output.iterdir() if re.fullmatch(
             "pdfhub-stage-web-"+source[:12]+"-[A-Za-z0-9]{6,32}",p.name)]
         require(len(candidates)==1,"Unsettled Web build")

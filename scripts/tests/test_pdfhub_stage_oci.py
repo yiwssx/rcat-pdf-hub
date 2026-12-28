@@ -1,11 +1,13 @@
 """Small synthetic OCI/SLSA fixtures; does not build images or access Docker."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 import hashlib
 import importlib.util
 import io
 import json
+import os
+import runpy
 from pathlib import Path
 import subprocess
 import tarfile
@@ -325,6 +327,137 @@ class StagingOciTests(unittest.TestCase):
                 sig.write_bytes(sig.read_bytes()+b"extra")
                 with self.assertRaisesRegex(stage.EvidenceError, "binding signature"):
                     stage.published_predecessor(root, key, source)
+
+
+    def test_component_bridge_checks_latest_signed_web_tip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            private, key = signing_pair(root)
+            anchor = stage.web_anchor()
+            source = "a"*40
+            old_bridge = "e"*40
+            new_bridge = "f"*40
+            marker = root/("web-next-build-"+anchor["source"]+".attempt.json")
+            reservation = dict(kind="rcat.pdfhub.web.next-build.attempt.v1", baseline=anchor["source"],
+                               source=source, run_id=1, bridge=old_bridge, deployment_authorized=False,
+                               artifact_id=201, wrapper_digest="sha256:"+"d"*64)
+            marker.write_bytes(as_json(reservation))
+            marker.chmod(0o600)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(key)):
+                directory, binding = signed_successor(stage, root, private, key, anchor, reservation,
+                                                        issued_at="2026-12-09T00:00:00Z",
+                                                        expires_at="2026-12-10T00:00:00Z")
+            def git(*args):
+                if args[:2] == ("merge-base", "--is-ancestor"):
+                    return b""
+                if args[0] == "rev-parse":
+                    return (b"1"*40 if args[1] == anchor["source"]+":apps/web" else b"2"*40)+b"\n"
+                raise AssertionError(args)
+            with patch.object(stage, "WEB_SIGNER_KEY_SHA", stage.sha256_path(key)):
+                tip = stage.published_predecessor(root, key, None, first_bridge=old_bridge)
+                self.assertEqual(tip["source"], source)
+                result = stage.published_predecessor(root, key, new_bridge,
+                       component_bridge=new_bridge, component_git=git)
+                self.assertEqual(result, tip)
+                def changed(*args):
+                    if args == ("rev-parse", new_bridge+":apps/web"):
+                        return b"3"*40
+                    return git(*args)
+                with self.assertRaisesRegex(stage.EvidenceError,"Component bridge changes Web build context"):
+                    stage.published_predecessor(root, key, new_bridge,
+                         component_bridge=new_bridge, component_git=changed)
+                sig = directory/"web-next-admission.sig"
+                sig.write_bytes(sig.read_bytes()+b"extra")
+                with self.assertRaisesRegex(stage.EvidenceError, "binding signature"):
+                    stage.published_predecessor(root, key, new_bridge,
+                         component_bridge=new_bridge, component_git=git)
+                marker.unlink()
+                with self.assertRaisesRegex(stage.EvidenceError,"Component bridge changes Web build context"):
+                    stage.published_predecessor(root, key, new_bridge,
+                         component_bridge=new_bridge, component_git=git)
+
+    def test_exact448_pending_bridge_only_with_root_window_and_real_signed_history(self):
+        deadline = runpy.run_path(str(ROOT/"scripts/pdfhub-web-build-deadline.py"))
+        bridge, source, baseline = (deadline["EXACT448_BRIDGE"],deadline["EXACT448_SOURCE"],deadline["EXACT448_BASELINE"])
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            root=home/"rcat-pdfhub-stage"/"output"
+            root.mkdir(parents=True,mode=0o700)
+            private,key=signing_pair(root)
+            anchor=stage.web_anchor()
+            first=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=anchor["source"],
+                       source=baseline,run_id=1,bridge="e"*40,artifact_id=2,
+                       wrapper_digest="sha256:"+"d"*64,deployment_authorized=False)
+            def write_record(path,value):
+                path.write_bytes(as_json(value));path.chmod(0o600)
+            original=root/("web-next-build-"+baseline+".attempt.json")
+            marker=root/("web-next-build-"+baseline+".exact448-recovery-attempt.json")
+            reservation=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=baseline,
+                    bridge=bridge,source=source,run_id=deadline["EXACT448_PINS"][1],
+                    artifact_id=deadline["EXACT448_PINS"][2],wrapper_digest=deadline["EXACT448_PINS"][3],
+                    deployment_authorized=False)
+            write_record(root/("web-next-build-"+anchor["source"]+".attempt.json"),first)
+            write_record(original,reservation)
+            raw=as_json(dict(kind="rcat.pdfhub.web.exact448-recovery.v1",repository_id=1343419944,
+                    baseline=baseline,bridge=bridge,source=source,tree=deadline["EXACT448_TREE"],
+                    run_id=reservation["run_id"],artifact_id=reservation["artifact_id"],
+                    wrapper_digest=reservation["wrapper_digest"],standing_digest=deadline["EXACT448_STANDING"],
+                    attempt_sha256=hashlib.sha256(original.read_bytes()).hexdigest(),
+                    prior_engine=deadline["EXACT448_ENGINE"],issued_at="2026-12-28T01:00:00Z",
+                    expires_at="2026-12-28T03:00:00Z"))
+            seal=hashlib.sha256(raw).hexdigest()
+            env=dict(HOME=str(home),PDFHUB_STAGE_OUTPUT_ROOT=str(root),PDFHUB_BUILD_WINDOW_SEAL=seal,
+                     PDFHUB_STAGE_RELEASE_SCOPE="reviewed-component-v2",PDFHUB_STAGE_PRODUCT_BRIDGE=bridge,
+                     PDFHUB_STAGE_PRODUCT_BRIDGE_TREE=deadline["EXACT448_BRIDGE_TREE"],
+                     PDFHUB_STAGE_STANDING_DIGEST=deadline["EXACT448_STANDING"],
+                     PDFHUB_STAGE_PILOT_ISSUED_AT="2026-12-19T01:00:32Z",
+                     PDFHUB_STAGE_PILOT_EXPIRES_AT="2027-01-18T01:00:32Z")
+            def git(*args):
+                if args[:2]==("merge-base","--is-ancestor"):
+                    self.assertEqual(args[2:],(baseline,bridge));return b""
+                if args[0]=="rev-parse":return b"2"*40+b"\n"
+                raise AssertionError(args)
+            kwargs=dict(component_bridge=bridge,component_git=git)
+            reviewed={**deadline,"protected_path":lambda _:raw,
+                "exact448_window":lambda r,e,p,_:deadline["exact448_window"](r,e,p,deadline["time"]("2026-12-28T01:30:00Z"))}
+            with patch.object(stage,"WEB_SIGNER_KEY_SHA",stage.sha256_path(key)), \
+                    patch.dict(os.environ,env,clear=True),patch.object(stage.runpy,"run_path",return_value=reviewed):
+                history,_=signed_successor(stage,root,private,key,anchor,first,
+                        issued_at="2026-12-09T00:00:00Z",expires_at="2026-12-10T00:00:00Z")
+                with patch.object(stage,"_reviewed_web_bridge_kwargs",return_value=kwargs),redirect_stdout(io.StringIO()) as stream:
+                    stage.main(["web-published-predecessor",str(root),str(key),bridge])
+                self.assertEqual(stream.getvalue().strip(),baseline)
+                self.assertEqual(stage.published_predecessor(root,key,bridge,**kwargs)["source"],baseline)
+                with self.assertRaisesRegex(stage.EvidenceError,"Unsettled Web build"):
+                    stage.published_predecessor(root,key,None,first_bridge=first["bridge"],**kwargs)
+                with patch.dict(os.environ,{"PDFHUB_BUILD_WINDOW_SEAL":""}):
+                    with self.assertRaisesRegex(stage.EvidenceError,"Unsettled Web build"):
+                        stage.published_predecessor(root,key,bridge,**kwargs)
+                with patch.dict(os.environ,{"PDFHUB_BUILD_WINDOW_SEAL":"bad"}):
+                    with self.assertRaisesRegex(stage.EvidenceError,"enrollment differs"):
+                        stage.published_predecessor(root,key,bridge,**kwargs)
+                exact=original.read_bytes()
+                original.write_bytes(exact+b" ")
+                with self.assertRaisesRegex(stage.EvidenceError,"original reservation differs"):
+                    stage.published_predecessor(root,key,bridge,**kwargs)
+                original.write_bytes(exact)
+                candidate=root/("pdfhub-stage-web-"+source[:12]+"-Abc123")
+                candidate.mkdir(mode=0o700)
+                with self.assertRaisesRegex(stage.EvidenceError,"Unreserved"):
+                    stage.published_predecessor(root,key,bridge,**kwargs)
+                write_record(marker,dict(kind="rcat.pdfhub.web.exact448-recovery-attempt.v1",
+                    original_attempt_sha256=hashlib.sha256(exact).hexdigest(),window_sha256=seal,
+                    source=source,deployment_authorized=False))
+                self.assertEqual(stage.published_predecessor(root,key,bridge,**kwargs)["source"],baseline)
+                with self.assertRaisesRegex(stage.EvidenceError,"Incomplete Web publication"):
+                    stage.published_predecessor(root,key,None,first_bridge=first["bridge"],**kwargs)
+                marker.write_bytes(b"{}")
+                with self.assertRaisesRegex(stage.EvidenceError,"reservation or candidate differs"):
+                    stage.published_predecessor(root,key,bridge,**kwargs)
+                self.assertEqual(original.read_bytes(),exact)
+                (history/"web-next-admission.sig").write_bytes(b"invalid")
+                with self.assertRaisesRegex(stage.EvidenceError,"binding signature"):
+                    stage.published_predecessor(root,key,bridge,**kwargs)
 
     def test_healthy_web_update_requires_exact_source_run_and_baseline_signature(self):
         with tempfile.TemporaryDirectory() as folder:
