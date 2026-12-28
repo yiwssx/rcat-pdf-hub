@@ -127,3 +127,7 @@ on main; tracker #237 and parent #172 remain OPEN.**
 - A host administrator or firewall manager can change the rules **between 30-second audits**. The expiring lease reduces stale-policy exposure but cannot replace OS-enforced egress rules. A correctly configured persistent host firewall and independent SSRF/egress negative tests are mandatory.
 - Unknown Compose version/subnet/bridge conflicts and availability of host `/proc/sys/kernel/random/boot_id` inside the sidecar still require acceptance.
 - `T33 URL` remains **BLOCKED**. No tests, CI, PR, merge, deployment or feature flag activation; main counts are unchanged.
+
+### Existing provisioned firewall boot recovery
+
+The source-only boot unit is ordered after and belongs to Docker, so it runs again after a Docker service restart/update as well as host boot. The ensure script requires the existing protected lease inode; it may restore only the exact missing URL-egress chain and missing first-position interface hooks. Exact pre-existing hooks remain untouched. Conflicting, reordered, duplicate or partial chain state refuses, leaves the lease disabled and requires operator review. The existing independent verifier still checks the complete rule order before renewing the short lease. No service is installed, enabled or started by this change; no Docker container is recreated or new URL fetcher enabled. The guard timer remains required.
