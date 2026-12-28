@@ -240,6 +240,115 @@ def recovery_action(action, raw, env, args, now):
         os.close(fd)
 
 
+
+# Independent owner-enrolled, one-use recovery for exact Web #448 only.
+# Retain the original reservation; no production or other revision authority.
+EXACT448_FILE = Path("/etc/cron.d/.rcat-pdfhub-web-exact448-recovery.json")
+EXACT448_BASELINE = "30977cd42df1b235896fe23f644e2fbb59553ea5"
+EXACT448_BRIDGE = "0d74d672248087e1d5a83e15348d98f0877a967c"
+EXACT448_SOURCE = "b453d3c4a90f489e06c8e6365ad31e270238e5ef"
+EXACT448_TREE = "26c6150920f86bd3754535f96d71d9da4a7036f7"
+EXACT448_BRIDGE_TREE = "1cb7f9a9373870e6310642e0f00983bd1d1e128c"
+EXACT448_STANDING = "sha256:938b30332872718c464523228a92c453c48a0525c319da698d57e7cad322135e"
+EXACT448_PINS = (EXACT448_SOURCE, 52052312657, 17952104280,
+                 "sha256:e9615157dd8707bdb1336829ff30a15f407fdb7c4d37968e9921834690f200f4")
+EXACT448_ENGINE = "rcat-pdfhub-web-next-engine.oNvnJp.service"
+
+def exact448_window(raw, env, pins, now):
+    q = json.loads(raw, object_pairs_hook=unique)
+    need(type(q) is dict and set(q) == {"kind","repository_id","baseline","bridge","source","tree",
+         "run_id","artifact_id","wrapper_digest","standing_digest","attempt_sha256",
+         "prior_engine","issued_at","expires_at"})
+    need(q["kind"] == "rcat.pdfhub.web.exact448-recovery.v1" and q["repository_id"] == 1343419944
+         and q["baseline"] == EXACT448_BASELINE and q["bridge"] == EXACT448_BRIDGE
+         and q["tree"] == EXACT448_TREE and q["standing_digest"] == EXACT448_STANDING
+         and tuple(q[k] for k in ("source","run_id","artifact_id","wrapper_digest")) == EXACT448_PINS
+         and type(q["run_id"]) is int and type(q["artifact_id"]) is int
+         and q["prior_engine"] == EXACT448_ENGINE
+         and isinstance(q["attempt_sha256"],str) and re.fullmatch(r"[a-f0-9]{64}",q["attempt_sha256"])
+         and q["attempt_sha256"] != "0"*64)
+    need(env.get("PDFHUB_STAGE_RELEASE_SCOPE") == "reviewed-component-v2"
+         and env.get("PDFHUB_STAGE_PRODUCT_BRIDGE") == EXACT448_BRIDGE
+         and env.get("PDFHUB_STAGE_PRODUCT_BRIDGE_TREE") == EXACT448_BRIDGE_TREE
+         and env.get("PDFHUB_STAGE_STANDING_DIGEST") == EXACT448_STANDING
+         and "PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE" not in env
+         and "PDFHUB_STAGE_EXACT_SOURCE" not in env)
+    start,end = time(q["issued_at"]),time(q["expires_at"])
+    need(time(env["PDFHUB_STAGE_PILOT_ISSUED_AT"]) <= start
+         and time("2026-12-27T22:43:01Z") < start <= now < end <= start+timedelta(hours=2)
+         and end <= time(env["PDFHUB_STAGE_PILOT_EXPIRES_AT"])
+         and time(env["PDFHUB_STAGE_PILOT_EXPIRES_AT"]) == time("2027-01-18T01:00:32Z"))
+    seal=hashlib.sha256(raw).hexdigest()
+    expected=[EXACT448_SOURCE,str(EXACT448_PINS[1]),str(EXACT448_PINS[2]),EXACT448_PINS[3]]
+    need(not pins or pins == expected+[seal])
+    seconds=int((end-now).total_seconds())
+    need(seconds > 30)
+    return seconds,seal,q
+
+def exact448_engine_clear(base, env):
+    old=base/"web-next-engine.oNvnJp"
+    info=old.lstat()
+    need(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+         and stat.S_IMODE(info.st_mode)==0o700 and old.resolve(strict=True)==old)
+    need(all(not os.path.lexists(old/x) for x in ("docker.sock","docker.pid")))
+    def systemctl(*args):
+        p=subprocess.run(["/usr/bin/systemctl","--user",*args],env=env,check=True,
+                         capture_output=True,text=True,timeout=8)
+        need(len(p.stdout)<=8192)
+        return p.stdout.strip()
+    need(not systemctl("list-units","--type=service","--state=active,activating,deactivating",
+                       "--no-legend","--no-pager","rcat-pdfhub-web-next-engine.*.service"))
+    state=dict(x.split("=",1) for x in systemctl("show",EXACT448_ENGINE,"-p","LoadState",
+               "-p","ActiveState","-p","MainPID","-p","ControlPID").splitlines())
+    need(state.get("MainPID")=="0" and state.get("ControlPID")=="0"
+         and state.get("ActiveState") in ("inactive","failed")
+         and state.get("LoadState") in ("loaded","not-found"))
+
+def exact448_action(action, raw, env, args, now):
+    _,seal,q=exact448_window(raw,env,[],now)
+    need(env.get("PDFHUB_BUILD_WINDOW_SEAL")==seal and action in ("check","reserve","verify")
+         and len(args)=={"check":1,"reserve":5,"verify":6}[action] and args[0]==EXACT448_BASELINE)
+    if action!="check":
+        need(args[1:5]==[EXACT448_SOURCE,str(EXACT448_PINS[1]),str(EXACT448_PINS[2]),EXACT448_PINS[3]])
+    output=Path(env["PDFHUB_STAGE_OUTPUT_ROOT"])
+    base=Path(env["HOME"])/"rcat-pdfhub-stage"
+    need(output==base/"output" and output.is_absolute() and output.resolve(strict=True)==output)
+    fd=os.open(output,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        st=os.fstat(fd)
+        need(st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o700)
+        original="web-next-build-"+EXACT448_BASELINE+".attempt.json"
+        marker="web-next-build-"+EXACT448_BASELINE+".exact448-recovery-attempt.json"
+        prior=private_record(fd,original)
+        need(hashlib.sha256(prior).hexdigest()==q["attempt_sha256"])
+        expected=dict(kind="rcat.pdfhub.web.next-build.attempt.v1",baseline=EXACT448_BASELINE,
+                      bridge=EXACT448_BRIDGE,source=EXACT448_SOURCE,run_id=EXACT448_PINS[1],
+                      artifact_id=EXACT448_PINS[2],wrapper_digest=EXACT448_PINS[3],deployment_authorized=False)
+        need(json.loads(prior,object_pairs_hook=unique)==expected)
+        names=set(os.listdir(fd))
+        candidates={x for x in names if x.startswith("pdfhub-stage-web-"+EXACT448_SOURCE[:12]+"-")}
+        if action=="verify":
+            name=args[5]
+            need(re.fullmatch(r"pdfhub-stage-web-"+EXACT448_SOURCE[:12]+r"-[A-Za-z0-9]{6}",name)
+                 and candidates=={name})
+            st=os.stat(name,dir_fd=fd,follow_symlinks=False)
+            need(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o700)
+        else:
+            need(not candidates and marker not in names)
+        exact448_engine_clear(base,env)
+        record=json.dumps(dict(kind="rcat.pdfhub.web.exact448-recovery-attempt.v1",
+            original_attempt_sha256=q["attempt_sha256"],window_sha256=seal,source=EXACT448_SOURCE,
+            deployment_authorized=False),sort_keys=True,separators=(",",":")).encode("ascii")
+        if action=="reserve":
+            with os.fdopen(os.open(marker,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=fd),"wb") as f:
+                f.write(record);f.flush();os.fsync(f.fileno())
+            os.fsync(fd)
+        if action!="check":
+            need(private_record(fd,marker)==record and private_record(fd,original)==prior)
+        return "EXACT448_RECOVERY"
+    finally:
+        os.close(fd)
+
 def private_engine_path(path):
     need(isinstance(path, str) and all(Path(p).is_absolute() for p in path.split(os.pathsep)))
     projected = path + os.pathsep + str(SYSCTL.parent)
@@ -288,7 +397,9 @@ def verify_timeout_parent(pid, script, env):
     ticks = int((proc/"stat").read_text().rsplit(")", 1)[1].split()[19])
     elapsed = clock.clock_gettime(clock.CLOCK_BOOTTIME) - ticks/os.sysconf("SC_CLK_TCK")
     api_args=None
-    if env.get("PDFHUB_STAGE_API_APPROVAL") in ("APPROVED_EXACT_API_STAGE_BUILD_ONLY", RECURRING_API_APPROVAL):
+    if os.path.lexists(EXACT448_FILE) and env.get("PDFHUB_STAGE_PRODUCT_BRIDGE") == EXACT448_BRIDGE and argv[6:] == ["--discover-next-private-engine"]:
+        seconds, seal, _ = exact448_window(protected_path(EXACT448_FILE), env, [], datetime.now(timezone.utc))
+    elif env.get("PDFHUB_STAGE_API_APPROVAL") in ("APPROVED_EXACT_API_STAGE_BUILD_ONLY", RECURRING_API_APPROVAL):
         envelope = protected_path(API_FILE)
         q=json.loads(envelope,object_pairs_hook=unique)
         pins=[q["source"],str(q["run_id"]),str(q["artifact_id"]),q["wrapper_digest"]]
@@ -302,6 +413,17 @@ def verify_timeout_parent(pid, script, env):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["--exact448-window"], ["--exact448-check"], ["--exact448-reserve"], ["--exact448-verify"]):
+        try:
+            raw=protected_path(EXACT448_FILE)
+            if sys.argv[1]=="--exact448-window":
+                seconds,seal,_=exact448_window(raw,os.environ,sys.argv[2:],datetime.now(timezone.utc))
+                print(seconds,seal)
+            else:
+                print(exact448_action(sys.argv[1][11:],raw,os.environ,sys.argv[2:],datetime.now(timezone.utc)))
+        except (IndexError,KeyError,RuntimeError,ValueError,TypeError,OSError,subprocess.SubprocessError):
+            raise SystemExit("PDFHUB_EXACT448_RECOVERY=REFUSED") from None
+        sys.exit(0)
     if sys.argv[1:2] in (["--recovery-check"], ["--recovery-reserve"], ["--recovery-verify"]):
         try:
             print(recovery_action(sys.argv[1][11:], protected(), os.environ, sys.argv[2:], datetime.now(timezone.utc)))

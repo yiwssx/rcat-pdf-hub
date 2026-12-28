@@ -9,7 +9,13 @@ SOURCE=92fc7f968cad14b7a664caa3c53e698c34114269
 ARTIFACT=15935593432
 WRAPPER=bfa069e86cc8ca13bf1eb571985c8ef6e641f8d674abcc29b8d0e9a3f9df6983
 KEY_SHA=8e8ec5bcd4158413f33df62051ffc368cc509235986faaa1ef1def299a1d7cb5
-die() { printf 'PDFHUB_WEB_BUILD_BLOCKED=%s\n' "$*" >&2; exit 1; }
+phase=entry
+diagnostic_open=0
+stage_phase() {
+    phase="$1"
+    if [[ "$diagnostic_open" == 1 ]]; then printf 'PHASE=%s\n' "$phase" >&8; fi
+}
+die() { if [[ "$diagnostic_open" == 1 ]]; then printf 'REFUSED=%s\n' "$*" >&8; fi; printf 'PDFHUB_WEB_BUILD_BLOCKED=%s\n' "$*" >&2; exit 1; }
 [[ "${PDFHUB_STAGE_APPROVAL:-}" == APPROVED_PRIVATE_STAGE_BUILD_ONLY ]] || die "Explicit Web-only build acknowledgement required"
 mode=repair
 api_mode=0
@@ -32,6 +38,14 @@ if [[ "${1:-}" == --api-private-engine ]]; then
     api_mode=1
     component=api
 fi
+exact448_recovery=0
+exact448_window=/etc/cron.d/.rcat-pdfhub-web-exact448-recovery.json
+if [[ "$api_mode" == 0 && "${PDFHUB_STAGE_RELEASE_SCOPE:-}" == reviewed-component-v2 &&
+      "${PDFHUB_STAGE_PRODUCT_BRIDGE:-}" == 0d74d672248087e1d5a83e15348d98f0877a967c &&
+      ( -e "$exact448_window" || -L "$exact448_window" ) ]]; then
+    [[ $# == 1 && "$1" == --discover-next-private-engine ]] || die "Exact recovery dispatch only"
+    exact448_recovery=1
+fi
 private_engine=0
 publication_event=workflow_dispatch
 baseline_source=92fc7f968cad14b7a664caa3c53e698c34114269
@@ -40,6 +54,8 @@ deadline_check() {
     local info
     if [[ "$api_mode" == 1 ]]; then
         info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --api-window "$@")"
+    elif [[ "$exact448_recovery" == 1 ]]; then
+        info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --exact448-window "$@")"
     else
         info="$(python3 -I -B scripts/pdfhub-web-build-deadline.py "$@")"
     fi
@@ -48,7 +64,7 @@ deadline_check() {
     [[ -z "${PDFHUB_BUILD_WINDOW_SEAL:-}" || "$deadline_seal" == "$PDFHUB_BUILD_WINDOW_SEAL" ]] || die "Private deadline enrollment changed"
 }
 deadline_recheck() {
-    if [[ "$api_mode" == 1 || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+    if [[ "$api_mode" == 1 || "$exact448_recovery" == 1 || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         deadline_check "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "$PDFHUB_BUILD_WINDOW_SEAL"
     fi
 }
@@ -61,7 +77,7 @@ if [[ "$api_mode" == 1 ]]; then
     fi
     deadline_check "$2" "$3" "$4" "sha256:$5" "$PDFHUB_BUILD_WINDOW_SEAL"
     python3 -I -B scripts/pdfhub-web-build-deadline.py --verify-timeout-parent "$PPID" "$ROOT/scripts/pdfhub-stage-web-candidate.sh"
-elif [[ -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+elif [[ "$exact448_recovery" == 1 || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
     [[ -v PDFHUB_STAGE_STANDING_DIGEST && $# == 1 && "$1" == --discover-next-private-engine && ! -v PDFHUB_STAGE_EXACT_SOURCE ]] || die "Bounded private deadline mode only"
     deadline_check
     if [[ ! -v PDFHUB_BUILD_WINDOW_SEAL ]]; then
@@ -130,6 +146,10 @@ elif [[ $# != 0 ]]; then
             elif [[ "$baseline_source" != 62cd0c424d3448e8d448e3c4a3a0a6ba0bf54c56 ]]; then
                 bridge="$baseline_source"
             fi
+            if [[ "$exact448_recovery" == 1 ]]; then
+                recovery_mode="$(python3 -I -B scripts/pdfhub-web-build-deadline.py --exact448-check "$baseline_source")"
+                [[ "$recovery_mode" == EXACT448_RECOVERY ]] || die "Exact recovery enrollment refused"
+            fi
         elif [[ -z "${PDFHUB_STAGE_EXACT_SOURCE:-}" ]]; then
             baseline_source="$(python3 -I -B scripts/pdfhub-stage-oci.py web-published-predecessor \
                 "${PDFHUB_STAGE_OUTPUT_ROOT:?}" "${PDFHUB_STAGE_VERIFY_KEY:?}" "${PDFHUB_STAGE_PILOT_BRIDGE:?}")"
@@ -143,7 +163,7 @@ elif [[ $# != 0 ]]; then
         # after a completed OR partial one-use attempt. Atomic reservation
         # below still arbitrates simultaneous first polls.
         existing_attempt="${PDFHUB_STAGE_OUTPUT_ROOT:?existing private output root required}/web-next-build-${baseline_source}.attempt.json"
-        if [[ "$recovery_mode" != RECOVERY ]]; then
+        if [[ "$recovery_mode" != RECOVERY && "$recovery_mode" != EXACT448_RECOVERY ]]; then
             [[ "$recovery_mode" == ORDINARY ]] || die "Unknown build recovery mode"
             [[ ! -e "$existing_attempt" && ! -L "$existing_attempt" ]] || die "Existing next-build attempt; no replay"
         fi
@@ -298,12 +318,13 @@ start_private_engine() {
     [[ "$(systemctl --user show "$engine_unit.service" -p LoadState --value)" == not-found ]] || die "Fresh engine unit required"
     local -a deadline_unit=() engine_launch=(systemd-run)
     local engine_seconds=0 unit_object
-    if [[ "$api_mode" == 1 || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
+    if [[ "$api_mode" == 1 || "$exact448_recovery" == 1 || -v PDFHUB_STAGE_DEPENDENCY_PUBLICATION_TREE ]]; then
         deadline_recheck
         engine_seconds=$((deadline_seconds - 25))
         deadline_unit=(--property="RuntimeMaxSec=${engine_seconds}s" --property=TimeoutStartSec=12s --property=TimeoutStopSec=10s --property=Type=simple --property=NotifyAccess=none --property=Restart=no)
         engine_launch=(/usr/bin/timeout --signal=TERM --kill-after=1s 12s systemd-run)
     fi
+    stage_phase engine_start
     engine_attempted=1
     "${engine_launch[@]}" --user --unit="$engine_unit" --property=Delegate=yes --property=MemoryMax=5G --property=CPUQuota=300% --property=KillMode=control-group "${deadline_unit[@]}" \
         --setenv="PATH=$engine_path" --setenv="XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \
@@ -316,6 +337,7 @@ start_private_engine() {
     done
     [[ -S "$sock" && ! -L "$sock" && "$(stat -c '%u' "$sock")" == "$(id -u)" ]] || die "Private socket not ready"
     engine_socket_ready=1
+    stage_phase engine_verify
     [[ "$(docker -H "unix://$sock" info --format '{{.DockerRootDir}}')" == "$engine_work/data" ]] || die "Private data root mismatch"
     docker -H "unix://$sock" info --format '{{json .SecurityOptions}}' | grep -q 'name=rootless' || die "Private engine not rootless"
     [[ "$(systemctl --user show "$engine_unit.service" -p MemoryMax --value)" == 5368709120 ]] || die "Engine memory limit missing"
@@ -330,14 +352,19 @@ start_private_engine() {
         [[ "$(busctl --user get-property org.freedesktop.systemd1 "$unit_object" org.freedesktop.systemd1.Service TimeoutStopUSec)" == "t 10000000" ]] || die "Engine stop limit missing"
         deadline_recheck
     fi
+    stage_phase buildkit_create
     docker context create "$context" --docker "host=unix://$sock"
     docker --context "$context" buildx create --name "$builder" --driver docker-container --driver-opt memory=5g,memory-swap=5g,cpu-period=100000,cpu-quota=300000,restart-policy=no "$context"
+    stage_phase buildkit_bootstrap
     docker --context "$context" buildx inspect "$builder" --bootstrap
+    stage_phase buildkit_verify
     verify_builder
+    stage_phase post_engine_publication
 }
 cleanup() {
     local rc=$?
     trap - EXIT
+    trap - ERR
     if [[ "$engine_attempted" == 1 && "$engine_stop_attempted" == 0 ]]; then
         if ! stop_private_engine; then
             echo "PDFHUB_PRIVATE_ENGINE_STOP=UNCONFIRMED" >&2
@@ -345,6 +372,7 @@ cleanup() {
         fi
     fi
     rm -rf -- "$work" || rc=1
+    if [[ "$diagnostic_open" == 1 ]]; then printf 'TERMINAL_PHASE=%s EXIT=%s\n' "$phase" "$rc" >&8; fi
     exit "$rc"
 }
 if [[ "$private_engine" == 1 ]]; then
@@ -508,6 +536,15 @@ elif [[ "$mode" == next ]]; then
     if [[ "$recovery_mode" == RECOVERY ]]; then
         [[ "$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-reserve "$baseline_source" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER")" == RECOVERY ]] || die "Exact recovery reservation refused"
         echo "PDFHUB_WEB_BUILD_RECOVERY=RESERVED"
+    elif [[ "$recovery_mode" == EXACT448_RECOVERY ]]; then
+        [[ "$(python3 -I -B scripts/pdfhub-web-build-deadline.py --exact448-reserve "$baseline_source" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER")" == EXACT448_RECOVERY ]] || die "Exact448 recovery reservation refused"
+        # Fixed, private, exclusive diagnostic file. No command arguments or secrets.
+        set -C
+        exec 8>"$out/web-next-build-$baseline_source.exact448-recovery.log"
+        set +C
+        diagnostic_open=1
+        trap 'printf "ERROR_PHASE=%s LINE=%s RC=%s\n" "$phase" "$LINENO" "$?" >&8' ERR
+        stage_phase reserved
     else
         python3 -B scripts/pdfhub-web-discover.py --reserve-next-build "$out" "$bridge" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER"
     fi
@@ -517,15 +554,18 @@ if [[ "$private_engine" == 1 ]]; then
     start_private_engine
     check_next_publication
 fi
+stage_phase candidate_create
 candidate="$(mktemp -d "$out/pdfhub-stage-$component-${SOURCE:0:12}-XXXXXX")"
 archive="$candidate/$component.oci.tar"
 : > "$archive"
+stage_phase oci_build
 docker --context "$context" buildx build --builder "$builder" --platform linux/amd64 \
     --provenance=mode=max,version=v1 \
     --label "org.opencontainers.image.revision=$SOURCE" \
     --label 'org.opencontainers.image.source=https://github.com/yiwssx/rcat-pdf-hub' \
     --output "type=oci,dest=$archive,name=rcat-pdf-hub/$component:stage-$SOURCE" "$work/context/apps/$component"
 chmod 600 "$archive"
+stage_phase post_build_publication
 # A drifted or expired next-pilot publication must not be signed after build.
 # The attempt and any partial output remain for explicit reconciliation.
 check_next_publication
@@ -552,6 +592,7 @@ if [[ "$api_mode" == 1 ]]; then
     echo "PDFHUB_PRODUCTION_MUTATION=NONE"
     exit 0
 elif [[ "$mode" == next ]]; then
+    stage_phase web_receipt
     python3 scripts/pdfhub-stage-oci.py web-next-receipt "$candidate" "$pub" "$SOURCE" "$RUN" "$baseline_source" >/dev/null
 elif [[ "$mode" == update ]]; then
     python3 scripts/pdfhub-stage-oci.py web-update-receipt "$candidate" "$pub" "$SOURCE" "$RUN" >/dev/null
@@ -571,7 +612,11 @@ if [[ "$mode" == next ]]; then
     deadline_recheck
     if [[ "$recovery_mode" == RECOVERY ]]; then
         [[ "$(python3 -I -B scripts/pdfhub-web-build-deadline.py --recovery-verify "$baseline_source" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "${candidate##*/}")" == RECOVERY ]] || die "Exact recovery binding refused"
+    elif [[ "$recovery_mode" == EXACT448_RECOVERY ]]; then
+        stage_phase recovery_binding
+        [[ "$(python3 -I -B scripts/pdfhub-web-build-deadline.py --exact448-verify "$baseline_source" "$SOURCE" "$RUN" "$ARTIFACT" "sha256:$WRAPPER" "${candidate##*/}")" == EXACT448_RECOVERY ]] || die "Exact448 recovery binding refused"
     fi
+    stage_phase signed_admission
     # Bind the completed signed Web receipt to the independently enrolled
     # bridge/window and the exact one-use build reservation. Publish the
     # binding signature LAST; L3 never admits incomplete builder output.
