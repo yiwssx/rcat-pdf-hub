@@ -142,6 +142,10 @@ def extract_searchable_text(source: Path, destination: Path) -> None:
         if contents is not None and len(contents.get_data()) > _MAX_CONTENT_STREAM_BYTES:
             raise ValueError(f"Page {index} content stream exceeds 16 MiB safety cap")
         text = page.extract_text() or ""
+        # Keep the established line-terminated text contract when pypdf omits
+        # a final newline. Preserve blank pages and existing trailing newlines.
+        if text and not text.endswith("\n"):
+            text += "\n"
         found_text |= bool(text.strip())
         used += len(text.encode("utf-8"))
         if used > _MAX_TEXT_BYTES:

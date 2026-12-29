@@ -141,6 +141,23 @@ def test_m17_searchable_pdf_text_formfeed_and_immutable_input(tmp_path: Path):
     assert digest(source) == before
 
 
+def test_m17_blank_page_preserves_formfeed_boundaries(tmp_path: Path):
+    source = tmp_path / "blank-middle.pdf"
+    doc = canvas.Canvas(str(source), pagesize=(520, 720))
+    doc.drawString(80, 620, "FIRST LINE")
+    doc.drawString(80, 600, "NEXT LINE")
+    doc.showPage()
+    doc.showPage()
+    doc.drawString(80, 620, "LAST PAGE")
+    doc.showPage()
+    doc.save()
+    before = digest(source)
+    output = tmp_path / "text.txt"
+    extract_searchable_text(source, output)
+    assert output.read_bytes() == b"FIRST LINE\nNEXT LINE\n\n\f\n\n\f\nLAST PAGE\n"
+    assert digest(source) == before
+
+
 def test_m17_thai_unicode_utf8_text_layer(tmp_path: Path):
     fonts = [
         Path("/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf"),
