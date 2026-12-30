@@ -43,7 +43,7 @@ Favor a small behavior-focused interface at each seam. Do not add a universal wo
 
 P7A–P7D verified exact URLs, slug catalog, visible file selection and type/order handling, compatibility and back/forward/refresh, intake/configuration, submit, job polling, durable result and download. PR #151 passed a single queued→completed refresh→result reload→eligible next-tool, zero-reupload Playwright journey plus five Admin pages at 390px with keyboard, a11y and horizontal overflow assertions. Existing negative role/ownership checks and minimized human Admin triage remain part of the suite. Web CI #37909217495 ran 61 Playwright tests; CodeQL #37909217792 and Dependency Review #37909218130 passed. No API code changed since green Core API CI #37908227263. Admin mobile performance samples are baseline **candidates**, not enforced thresholds.
 
-Interface decisions are accepted without granting any new backend or cross-account permission. Future contract changes must update this ADR and the canonical tracker together, and must pass the appropriate tests and security review. **ADR acceptance is not production authorization**; P7H.2 release gates, verified backup/DR and explicit operator approval remain mandatory.
+Interface decisions are accepted without granting any new backend or cross-account permission. Future contract changes must update this ADR for contract decisions and the applicable [GitHub Issue](https://github.com/yiwssx/rcat-pdf-hub/issues) for work status, and must pass the appropriate tests and security review. **ADR acceptance is not production authorization**; P7H.2 release gates, verified backup/DR and explicit operator approval remain mandatory.
 
 ## Alternatives rejected
 

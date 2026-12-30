@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """T90 central registry contract guard; validation only, never enables new tools."""
 import ast
+import hashlib
 import json
 import re
 import sys
@@ -12,14 +13,10 @@ COUNTS = {"manage": 33, "to_pdf": 40, "from_pdf": 17}
 PREFIXES = {"manage": "M", "to_pdf": "T", "from_pdf": "F"}
 STATES = {"PLANNED", "PARTIAL", "BASELINE", "IMPLEMENTED", "VERIFIED", "RELEASED"}
 REGISTRY = ROOT / "contracts/pdf-tools.v1.json"
-TRACKER = ROOT / "docs/workstreams/pdf-90-tools-master-tracker.md"
+PLANNING_BASELINE = ROOT / "contracts/pdf-tools-planning-baseline.v1.json"
+PLANNING_BASELINE_SHA256 = "6dc4c6d331081af450259ed6d23cb8f18006ae2871cb6d0e3faa42de03e48aff"
 WEB = ROOT / "apps/web/app/components/tool-catalog.ts"
 QUEUE = ROOT / "apps/api/app/queue.py"
-ROW = re.compile(
-    r"^\| (M\d\d|T\d\d|F\d\d) \| \*\*([^*]+)\*\* "
-    r"\x60([^\x60]+)\x60 \| \x60([^\x60]+)\x60 \| (P\d) \| ([^|]+) \| ([^|]+) \|$",
-    re.MULTILINE,
-)
 SLUG = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 MIME = re.compile(r"^[a-z][a-z0-9.+-]*/(?:[a-z0-9.+-]+|\*)$")
 
@@ -136,17 +133,20 @@ def validate(data, check_sources=True):
             fail("legacy Web catalog drift")
         if read_operations(QUEUE.read_text(encoding="utf-8")) != set(ops):
             fail("legacy backend operations drift")
-        rows = list(ROW.finditer(TRACKER.read_text(encoding="utf-8")))
-        if len(rows) != 90:
-            fail("tracker no longer contains 90 rows")
-        for match in rows:
-            row = by_id.get(match[1])
-            if not row or any(row.get(k) != v for k, v in (
-                ("title", match[2]), ("slug", match[3]), ("state", match[4]),
-                ("priority", match[5]), ("adapter_proposal", match[6].strip()),
-                ("acceptance", match[7].strip())
+        # Frozen, independently extracted planning contract. No live Issue/API
+        # fetch and no mutable project-progress Markdown in release validation.
+        baseline_bytes = PLANNING_BASELINE.read_bytes()
+        if hashlib.sha256(baseline_bytes).hexdigest() != PLANNING_BASELINE_SHA256:
+            fail("frozen planning baseline digest drift")
+        planning_rows = json.loads(baseline_bytes)["rows"]
+        if len(planning_rows) != 90 or len({entry["id"] for entry in planning_rows}) != 90:
+            fail("planning baseline no longer contains 90 unique rows")
+        for entry in planning_rows:
+            row = by_id.get(entry["id"])
+            if not row or any(row.get(key) != entry[key] for key in (
+                "title", "slug", "state", "priority", "adapter_proposal", "acceptance"
             )):
-                fail(f"tracker drift: {match[1]}")
+                fail(f"planning baseline drift: {entry['id']}")
     return errors
 
 

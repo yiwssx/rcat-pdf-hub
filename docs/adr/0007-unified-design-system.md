@@ -1,6 +1,6 @@
 # ADR-0007 · One presentation contract for the Workspace
 
-**Accepted for Phase 2 · 2026-12-24**. The owner approved B (Noto Sans Thai Looped) as the shared standard after the Merge trial at `8896699`. Authorization covers the foundation, Merge intake reference and CI. Broader adoption, merge, deployment and Production verification require separate decisions. The [master tracker](../workstreams/candy-ui-unification-tracker.md#phase-2--shared-foundation) retains A3 and the original trial history.
+**Accepted for Phase 2 · 2026-12-24**. The owner approved B (Noto Sans Thai Looped) as the shared standard after the Merge trial at `8896699`. Authorization covers the foundation, Merge intake reference and CI. Broader adoption, merge, deployment and Production verification require separate decisions. [V5 Issue #459](https://github.com/yiwssx/rcat-pdf-hub/issues/459) owns work status and A3; the [historical trial evidence](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/candy-ui-unification-tracker.md#phase-2--shared-foundation) preserves original findings.
 
 ## Decision
 
@@ -18,4 +18,4 @@ The [original findings](../audits/unified-v1/README.md) and [typography comparis
 
 A reset could change administrative forms and PDF workspaces. Replacing the components could break native field and Slot semantics. Continuing independent overrides would leave the original computed-size mismatch. The scoped approach adds shared CSS bytes and requires an explicit opt-in per reviewed surface.
 
-Playwright renders static React primitives under real compiled styles without adding a preview route. Separate tests cover the hydrated Merge page, blocked fonts, keyboard actions and mock download. See the [tracker](../workstreams/candy-ui-unification-tracker.md#phase-2--shared-foundation) for costs and rollback. Manual assistive technology, authenticated validation and real devices remain A3 work.
+Playwright renders static React primitives under real compiled styles without adding a preview route. Separate tests cover the hydrated Merge page, blocked fonts, keyboard actions and mock download. See the [historical trial evidence](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/candy-ui-unification-tracker.md#phase-2--shared-foundation) for costs and rollback. Manual assistive technology, authenticated validation and real devices remain A3 work.

@@ -1,6 +1,6 @@
 # Phase 0 · Frontend inventory and acceptance matrix
 
-Source at `2624c6fc8f92557711170b35c993cf0c3f66dbc1`. The [Candy UI tracker](../../workstreams/candy-ui-unification-tracker.md) owns status. This matrix records **source applicability**. All rows still require reviewed visual acceptance on the implementation revision. A spec reference identifies reusable assertions or fixtures, without implying execution or full state coverage.
+Source at `2624c6fc8f92557711170b35c993cf0c3f66dbc1`. The [V5 Master Issue #459](https://github.com/yiwssx/rcat-pdf-hub/issues/459) owns status. This matrix records **source applicability**. All rows still require reviewed visual acceptance on the implementation revision. A spec reference identifies reusable assertions or fixtures, without implying execution or full state coverage.
 
 [App Router](../../../apps/web/app) has **27 page entries**. Ten core entries include one dynamic tool page, and 17 staged entries have separate route guards. `/web-auth/session` is a POST handler with no UI. Source paths below start at `apps/web`. Core modules live under [app/components](../../../apps/web/app/components) unless stated. Reference identifiers in [tests/e2e](../../../apps/web/tests/e2e) use baseline line numbers.
 

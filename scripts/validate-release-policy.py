@@ -609,31 +609,34 @@ assert 'request("/web-auth/session"' in web_api
 assert "identity?.is_admin" in web_app
 assert not (ROOT / "apps/web/app/components/pdf-hub-console.tsx").exists(), "Superseded console implementation must stay removed"
 
-# Phase 6 workstream state must remain repository-owned and resumable.
-phase6_tracker_path = "docs/workstreams/phase6-production-hardening-tracker.md"
-assert (ROOT / phase6_tracker_path).exists(), f"Missing Phase 6 tracker: {phase6_tracker_path}"
-phase6_tracker = read(phase6_tracker_path)
+# Historical source / release evidence must remain locally verifiable.
+# Mutable workstream progress belongs only in GitHub Issues; do not query
+# mutable remote state from CI. The release/approval evidence remains scoped.
+phase6 = read("PHASE6.md")
+phase7 = read("PHASE7.md")
 for marker in (
-    "Tracker role: **canonical source of truth for Phase 6 execution status**",
+    "https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/phase6-production-hardening-tracker.md",
     "Phase 6 target release: `0.6.0`",
-    "## Activity log",
-    "## Current next action",
+    "6H.1 — Targeted architecture cleanup, COMPLETE, PR #108",
+    "6H.2 — Documentation / operational runbook reconciliation, COMPLETE, PR #109",
+    "6H.3 — Release baseline and `v0.6.0` release, COMPLETE, PR #110 and #125",
+    "73f1eee26ffaf594740a5af222cb885f2b8f82db",
 ):
-    assert marker in phase6_tracker, f"Phase 6 tracker missing governance marker: {marker}"
-
-# Phase 7 planning remains repository-owned, resumable and paused until approved.
-phase7_tracker_path = "docs/workstreams/phase7-experience-workflow-tracker.md"
-assert (ROOT / phase7_tracker_path).exists(), f"Missing Phase 7 tracker: {phase7_tracker_path}"
-phase7_tracker = read(phase7_tracker_path)
+    assert marker in phase6, f"Phase 6 release evidence missing: {marker}"
 for marker in (
-    "Tracker role: **canonical source of truth for Phase 7 execution status**",
-    "## Task register",
-    "## Activity log",
-    "## Current next action",
+    "https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/phase7-experience-workflow-tracker.md",
+    "P7H.1 COMPLETE",
+    "eb51a7bd61fe741d734c59b309a2000feb004218",
+    "P7H.2 DEVELOPMENT/HANDOFF COMPLETE",
+    "46f36cfc44692ee2821948ecebb7bc9c9757c172",
+    "Production release remains a distinct, unexecuted operational decision",
+    "No Phase 7 production deployment, migration, tag or release is authorized by this closure.",
 ):
-    assert marker in phase7_tracker, f"Phase 7 tracker missing governance marker: {marker}"
-assert (ROOT / "PHASE7.md").exists(), "Missing Phase 7 plan"
+    assert marker in phase7, f"Phase 7 release evidence missing: {marker}"
 assert (ROOT / "docs/adr/0005-task-first-journey.md").exists(), "Missing Phase 7 ADR"
+agent_rules = read("AGENTS.md")
+assert "GitHub Issues are the single mutable workstream tracker." in agent_rules
+assert "Do not create or maintain Markdown work trackers" in agent_rules
 
 # Release metadata must agree while retaining prior completed baselines.
 assert f'version="{CURRENT_RELEASE}"' in read("apps/api/app/main.py")
@@ -649,9 +652,6 @@ for marker in (
     "backend statement-line coverage floor of **61.36%**",
 ):
     assert marker in phase6, f"Missing Phase 6 release documentation marker: {marker}"
-assert "| 6H.1 | Targeted architecture cleanup | COMPLETE | PR #108 |" in phase6_tracker
-assert "| 6H.2 | Documentation / operational runbook reconciliation | COMPLETE | PR #109 |" in phase6_tracker
-assert "| 6H.3 | Release baseline and `v0.6.0` release | COMPLETE |" in phase6_tracker
 assert f"## {CURRENT_RELEASE}" in read("CHANGELOG.md")
 
 # Phase 6 queue routing must remain centralized and fully classified.

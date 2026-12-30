@@ -4,7 +4,7 @@ Status: **PHASE 7 DEVELOPMENT CLOSED — P7A–P7H.2 CANDIDATE VALIDATION COMPLE
 
 Base: RCAT PDF Hub `v0.6.0`. Preserve the published Phase 6 release and security/production gates.
 
-Canonical tracker: [P7 Master Tracker](docs/workstreams/phase7-experience-workflow-tracker.md). Design decision: [ADR-0005](docs/adr/0005-task-first-journey.md) (**Accepted** after P7A route/input validation).
+Historical execution record: [P7 delivery evidence](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/phase7-experience-workflow-tracker.md). This is the archived, closed development scope, not a live task tracker. Design decision: [ADR-0005](docs/adr/0005-task-first-journey.md) (**Accepted** after P7A route/input validation).
 
 ## Goal
 
@@ -38,7 +38,7 @@ Do not add a separate workflow engine, new database/message broker, unbounded pr
 | P7G | Scoped access/quotas, storage, retention and integration flows | P7E/P7F |
 | P7H | Journey E2E, security, accessibility, performance, staged rollout/release gate | P7A–P7G |
 
-Track each independently revertible implementation PR, dependencies, actual test evidence, and status in the [P7 Master Tracker](docs/workstreams/phase7-experience-workflow-tracker.md). Admin navigation can proceed in parallel with user journeys if it does not change shared auth/job semantics.
+Record any independently approved future implementation PR, dependency, test evidence and status in its existing applicable [GitHub Issue](https://github.com/yiwssx/rcat-pdf-hub/issues). This delivery sequence is historical design scope, not a live backlog. Admin navigation can proceed in parallel with user journeys if it does not change shared auth/job semantics.
 
 ## Definition of done
 

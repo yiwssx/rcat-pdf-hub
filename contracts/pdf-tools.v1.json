@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "status": "planning-only",
-  "generated_from_tracker": "docs/workstreams/pdf-90-tools-master-tracker.md",
+  "generated_from_tracker": "https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/pdf-90-tools-master-tracker.md",
   "policy": {
     "release_requires_manual_acceptance": true,
     "all_new_routes_disabled": true,

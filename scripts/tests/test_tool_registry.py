@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import json
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,8 +18,23 @@ class ToolRegistryContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.data = json.loads(validator.REGISTRY.read_text(encoding="utf-8"))
 
-    def test_valid_manifest_matches_legacy_sources_and_tracker(self):
+    def test_valid_manifest_matches_legacy_sources_and_frozen_planning_baseline(self):
         self.assertEqual([], validator.validate(self.data, check_sources=True))
+
+    def test_planning_baseline_retains_independent_field_drift_gate(self):
+        document = copy.deepcopy(self.data)
+        document["tools"][0]["acceptance"] += " Unreviewed change."
+        self.assertIn(
+            "planning baseline drift: " + document["tools"][0]["id"],
+            validator.validate(document, check_sources=True),
+        )
+
+    def test_frozen_planning_baseline_digest_refuses_drift(self):
+        with patch.object(validator, "PLANNING_BASELINE_SHA256", "0" * 64):
+            self.assertIn(
+                "frozen planning baseline digest drift",
+                validator.validate(self.data, check_sources=True),
+            )
 
     def test_all_ninety_tools_disabled_and_unique(self):
         self.assertEqual(90, len(self.data["tools"]))
