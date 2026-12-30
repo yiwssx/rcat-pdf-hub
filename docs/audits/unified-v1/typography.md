@@ -1,6 +1,6 @@
 # Typography evaluation · Phase 1 comparison
 
-**Phase 2 decision.** The owner accepted B as the shared standard. See [ADR-0007](../../adr/0007-unified-design-system.md) and the [Merge evidence](../../workstreams/candy-ui-unification-tracker.md#phase-2--shared-foundation). The comparisons and headroom estimates below are the original lab record.
+**Phase 2 decision.** The owner accepted B as the shared standard. See [ADR-0007](../../adr/0007-unified-design-system.md) and the [historical Merge evidence](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/candy-ui-unification-tracker.md#phase-2--shared-foundation). The comparisons and headroom estimates below are the original lab record.
 
 Compare [1366px](comparison-1366.png) and [390px](comparison-390.png). The fixtures use the same Thai sentences, stacked vowels and tone marks, Thai digits, an English suffix, an editable filename, table disclosure, a Slot link and a disabled download. No file is processed. [Reproduction](README.md#reproduction).
 

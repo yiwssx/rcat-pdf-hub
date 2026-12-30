@@ -2,7 +2,7 @@
 
 - **Status:** Proposed / design and contract groundwork only (2026-10-22)
 - **Scope:** T90-0 under [#172](https://github.com/yiwssx/rcat-pdf-hub/issues/172)
-- **Related:** ADR-0001 ToolWorkspace, ADR-0002 queue classes, ADR-0003 worker pools, ADR-0005 task-first journeys, [T90 inventory](../workstreams/pdf-90-tools-master-tracker.md)
+- **Related:** ADR-0001 ToolWorkspace, ADR-0002 queue classes, ADR-0003 worker pools, ADR-0005 task-first journeys, [frozen T90 planning matrix](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/pdf-90-tools-master-tracker.md) and [planning contract fixture](../../contracts/pdf-tools-planning-baseline.v1.json)
 - **Out of scope:** enabling new tools, shipping 90 tool cards, replacing the job executor, migrating the DB, altering auth/production Compose, deploying
 
 ## Decision

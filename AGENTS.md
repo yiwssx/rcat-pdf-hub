@@ -31,25 +31,19 @@ Use the smallest set of skills that fits the task. Do not activate every skill f
 - For non-trivial changes, run `.agents/skills/code-review/SKILL.md` after implementation and tests, before merge.
 - Keep review findings separate from automated CI/security results. A green CI run does not replace code review.
 
-## Active workstream continuity
+## Workstream continuity
 
-- For Phase 6 work, read `docs/workstreams/phase6-production-hardening-tracker.md` before implementation.
-- Treat its task table and activity log as the canonical continuation state across sessions.
-- Update the tracker in the same PR when a Phase 6 task changes status, scope, acceptance evidence, or next action.
-- Never repeat a task marked `COMPLETE` solely because conversational context is missing; verify repository evidence first.
-
-### Phase 7 — Experience & Workflow
-
-- Read `PHASE7.md`, `docs/workstreams/phase7-experience-workflow-tracker.md` and ADR-0005 before implementing User or Admin journeys.
-- Treat the Phase 7 Master Tracker as the canonical state; update its task table and activity log with exact PR/CI evidence in every P7 implementation PR.
-- A merged P7 planning PR is **not** authorization to begin code implementation. Stop at the planning gate until the project owner explicitly instructs execution.
-- Preserve ADR-0001 ToolWorkspace ownership, ADR-0004 RBAC, Phase 6 production safeguards and the published `v0.6.0` tag.
+GitHub Issues are the single mutable workstream tracker. Record authorized scope, decisions, checklist, blockers, next action, exact PR/CI, release/receipt and acceptance evidence in the existing applicable issue. Use one Master Issue per substantial workstream; never create competing issues or an issue for an already-closed phase solely to restate history.
+- Do not create or maintain Markdown work trackers, mirrored status tables or activity logs. Repository documentation is technical specification, ADR, runbook, contract or dated evidence; retain historical records by immutable Git commit links.
+- Use [V5 UI/UX Master Issue #459](https://github.com/yiwssx/rcat-pdf-hub/issues/459) for the paused V5 workstream. The accepted Phase 2 Web release does not complete A3 or owner acceptance.
+- For Phase 6/7, read `PHASE6.md`, `PHASE7.md`, ADR-0001/0004/0005 and the historical [Phase 6 evidence](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/phase6-production-hardening-tracker.md) / [Phase 7 evidence](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/phase7-experience-workflow-tracker.md). Both development scopes are closed; no new backlog or runtime work is implied.
+- A merged planning PR is **not** authorization for implementation or release. Preserve ADR-0001 ToolWorkspace ownership, ADR-0004 RBAC, Phase 6 production safeguards and the immutable published `v0.6.0` tag.
 
 ## Human-triggered, evidence-aware task execution
 
 - Before acting, inspect the current GitHub issue/PR, `main`/task branch, applicable CI, and the matching workstream record. Current GitHub evidence supersedes dated snapshots and conversation history; do not resume a completed item from an old checklist.
-- For T90, use [Engineering-First Inventory](docs/workstreams/t90-engineering-first-inventory.md) for the bounded source capability status and [Issue #172](https://github.com/yiwssx/rcat-pdf-hub/issues/172) for its concluded Development scope. Independent T90 QA [#262](https://github.com/yiwssx/rcat-pdf-hub/issues/262), R1 QA [#308](https://github.com/yiwssx/rcat-pdf-hub/issues/308), CI maintenance [#195](https://github.com/yiwssx/rcat-pdf-hub/issues/195), and DR [#323](https://github.com/yiwssx/rcat-pdf-hub/issues/323) retain their own acceptance gates. The dated [Engineering-First Plan](docs/workstreams/t90-engineering-first-plan.md) is history, not an instruction to restart its old NEXT steps.
-- Freeze the requested scope and Definition of Done. Prefer the smallest sufficient change inside the existing issue/PR/tracker; do not invent new issues, epics, workstreams, frameworks or acceptance campaigns to prolong a completed task.
+- For T90, use [Engineering-First Inventory](docs/workstreams/t90-engineering-first-inventory.md) for the bounded source capability status and [Issue #172](https://github.com/yiwssx/rcat-pdf-hub/issues/172) for its concluded Development scope. Independent T90 QA [#262](https://github.com/yiwssx/rcat-pdf-hub/issues/262), R1 QA [#308](https://github.com/yiwssx/rcat-pdf-hub/issues/308), CI maintenance [#195](https://github.com/yiwssx/rcat-pdf-hub/issues/195), and DR [#323](https://github.com/yiwssx/rcat-pdf-hub/issues/323) retain their own acceptance gates. The dated [Engineering-First Plan](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/t90-engineering-first-plan.md) is history, not an instruction to restart its old NEXT steps.
+- Freeze the requested scope and Definition of Done. Prefer the smallest sufficient change inside the existing issue/PR; do not invent new issues, epics, workstreams, frameworks or acceptance campaigns to prolong a completed task.
 - Reuse verifiable prior evidence only for the **same claim, relevant commit/artifact, configuration, and trust boundary**. If code or environment changes invalidate a claim, verify the affected delta. Keep existing required CI, security checks and reviews; never treat a historical PASS as proof for new code or live host health.
 - A source-level `CODE COMPLETE` is not independent `VERIFIED`, a release, or host acceptance. Do not reopen accepted Development solely because separate QA/operations remain pending; do not silently promote incomplete QA to PASS.
 - When a vendored skill calls for missing generic setup documents or repeated owner confirmation, first use the existing GitHub issue, documented acceptance criteria, ADRs and approved test seams. Request a decision only for a genuine ambiguity or protected operation; do not bypass safety-critical checks or explicit repo policy.

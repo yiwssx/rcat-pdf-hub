@@ -82,7 +82,7 @@ A **self-hosted, API-first** PDF processing hub that lets multiple systems share
 - Ubuntu operator evidence: 116 backend tests, 61 browser E2E tests and one real Docker production-stack E2E passed; full local validation recorded the same SHA. Operator separately reported Doctor and code-mode Release Readiness PASS.
 - **This closes development and code-candidate handoff, not the Phase 7 production release.** New tag/version, production release gates, verified backup/DR, deployment and rollback require explicit separate approval. Phase 6 release tag `v0.6.0` is unchanged.
 
-See `PHASE3.md`, `PHASE4.md`, `PHASE5.md`, `PHASE6.md`, `PHASE7.md` and the Phase 7 [Master Tracker](docs/workstreams/phase7-experience-workflow-tracker.md) for milestone and release-gate status.
+See `PHASE3.md`, `PHASE4.md`, `PHASE5.md`, `PHASE6.md`, `PHASE7.md` for historical delivery and release-gate evidence. [GitHub Issues](https://github.com/yiwssx/rcat-pdf-hub/issues) alone track current work status; [#459](https://github.com/yiwssx/rcat-pdf-hub/issues/459) is the V5 UI/UX programme.
 
 ## Architecture
 

@@ -77,4 +77,12 @@ The Ubuntu production operator confirmed the complete release-readiness gate pas
 - [ADR-0003 — Dedicated worker pools](docs/adr/0003-dedicated-worker-pools.md)
 - [ADR-0004 — Human RBAC](docs/adr/0004-human-rbac.md)
 
-The canonical task/evidence log remains [the Phase 6 tracker](docs/workstreams/phase6-production-hardening-tracker.md).
+## Immutable release baseline (2026-10-09)
+
+Phase 6 target release: `0.6.0`. The following are historical release facts, not an active work tracker:
+
+- 6H.1 — Targeted architecture cleanup, COMPLETE, PR #108.
+- 6H.2 — Documentation / operational runbook reconciliation, COMPLETE, PR #109.
+- 6H.3 — Release baseline and `v0.6.0` release, COMPLETE, PR #110 and #125 (operator-attested production gate; no independent host log).
+
+[Historical Phase 6 workstream evidence](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/phase6-production-hardening-tracker.md) preserves its complete task table, activity log and closeout unchanged. Do not restart the completed phase. Any separately approved future work uses an existing applicable [GitHub Issue](https://github.com/yiwssx/rcat-pdf-hub/issues).

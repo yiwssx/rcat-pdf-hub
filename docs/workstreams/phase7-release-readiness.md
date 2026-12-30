@@ -1,7 +1,8 @@
 # Phase 7 — Release readiness and operator handoff
 
 Status: **DEVELOPMENT/HANDOFF CLOSED — EXACT-SHA LOCAL VALIDATION AND CODE READINESS ATTESTED PASS; PRODUCTION RELEASE NOT AUTHORIZED** (2026-10-12)  
-Source of truth: [Phase 7 Master Tracker](phase7-experience-workflow-tracker.md)  
+Historical evidence: [Phase 7 development delivery record](https://github.com/yiwssx/rcat-pdf-hub/blob/ae8860a80fc315aca85a907d40471ae25b1b8385/docs/workstreams/phase7-experience-workflow-tracker.md). Gate table below is the dated handoff snapshot, not a mutable tracker.
+
 Baseline: released `v0.6.0` (immutable). Phase 7 release version: **not selected**.
 
 ## Verified P7H.1 evidence (2026-10-09)
