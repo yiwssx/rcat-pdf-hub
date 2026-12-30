@@ -4,7 +4,7 @@ RCAT PDF Hub validation must remain **100% free of paid CI/CD, paid runners, pai
 
 ## CI migration (2026-11-08)
 
-See [CI-LEAN-00](docs/workstreams/ci-lean-migration.md). The new GitHub-hosted
+See [CI-LEAN-00](docs/operations/ci-policy-and-ruleset-cutover.md). The new GitHub-hosted
 `ci/required` check routes PRs by changed paths, and the production release
 gate reuses the successful exact-commit result instead of repeating the full
 suite. Legacy Local CI remains pending host retirement; the four-version Python matrix has been removed after the Ruleset migration:

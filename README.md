@@ -7,6 +7,10 @@ A **self-hosted, API-first** PDF processing hub that lets multiple systems share
 > Deployment target: Docker Compose on institution-owned hardware with local volumes, NAS, or self-hosted S3-compatible storage  
 > Cost policy: **zero-cost software/CI/CD** — no paid runners, paid CI/CD, or paid cloud services are required
 
+## Documentation
+
+See the [functional documentation index and immutable source map](docs/reference/README.md). GitHub Issues, not Markdown checkpoints, hold live work status.
+
 ## Core capabilities
 
 ### PDF & media processing
@@ -424,7 +428,7 @@ Grafana is provisioned automatically with Prometheus and Tempo data sources plus
 
 ## Validation / local CI
 
-**Migration in progress:** [Lean CI policy and Ruleset cutover](docs/workstreams/ci-lean-migration.md).
+**CI policy and historical cutover:** [Lean CI policy and Ruleset cutover](docs/operations/ci-policy-and-ruleset-cutover.md).
 GitHub Actions now provides the `ci/required` path-scoped check. Operators do not
 need to run validation or DR drills to merge PRs. Historical commands below
 remain for maintainers/incident diagnosis; do not install or restart polling
