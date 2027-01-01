@@ -52,9 +52,11 @@ def _frames(path: Path, fmt: str, count: int) -> None:
             img.close()
 
 
-def test_default_off_routes_and_queue(monkeypatch):
+def test_default_off_routes_and_queue(monkeypatch, assert_staged_routes_disabled):
     assert get_settings().to_pdf_tools_enabled is False
-    assert not any("/api/v1/pdf/to-pdf/" in route.path for route in production_app.routes)
+    assert_staged_routes_disabled(
+        production_app, to_pdf.router, lambda path: "/api/v1/pdf/to-pdf/" in path
+    )
     for operation in STAGED_TO_PDF_INPUTS:
         with pytest.raises(ValueError, match="Unsupported"):
             queue.queue_class_for_operation(operation)
