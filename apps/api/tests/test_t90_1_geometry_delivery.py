@@ -40,9 +40,11 @@ def source_pdf(path: Path):
     c.save()
 
 
-def test_routes_and_queue_default_off(monkeypatch):
+def test_routes_and_queue_default_off(monkeypatch, assert_staged_routes_disabled):
     assert get_settings().geometry_tools_enabled is False
-    assert not any("/api/v1/pdf/geometry/" in r.path for r in production_app.routes)
+    assert_staged_routes_disabled(
+        production_app, geometry.router, lambda path: "/api/v1/pdf/geometry/" in path
+    )
     with pytest.raises(ValueError, match="Unsupported"):
         queue_class_for_operation("crop-pdf")
     from app import queue

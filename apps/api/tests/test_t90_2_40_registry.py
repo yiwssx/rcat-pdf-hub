@@ -33,9 +33,11 @@ def test_no_undocumented_stage_route_or_blocked_fake_engine():
             assert item.risk_or_blocker
 
 
-def test_default_off_staging_does_not_change_legacy_openapi_or_registry():
+def test_default_off_staging_does_not_change_legacy_openapi_or_registry(assert_staged_routes_disabled):
     assert not get_settings().to_pdf_tools_enabled
-    assert not any(r.path.startswith("/api/v1/pdf/to-pdf/") for r in production_app.routes)
+    assert_staged_routes_disabled(
+        production_app, to_pdf.router, lambda path: path.startswith("/api/v1/pdf/to-pdf/")
+    )
     assert "url-to-pdf" not in STAGED_TO_PDF_INPUTS
     assert "cbr-to-pdf" in STAGED_TO_PDF_INPUTS
     assert all(v[0] and v[1].startswith(".") for v in STAGED_TO_PDF_INPUTS.values())

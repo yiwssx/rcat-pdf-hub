@@ -45,13 +45,12 @@ def _uploaded(name: str, owner: str, mime: str) -> FileRecord:
     )
 
 
-def test_staged_routes_not_in_default_app_or_openapi():
+def test_staged_routes_not_in_default_app_or_openapi(assert_staged_routes_disabled):
     settings = get_settings()
     assert settings.document_data_tools_enabled is False
-    paths = {r.path for r in production_app.routes}
-    for op in ("edit-metadata", "remove-metadata", "extract-text"):
-        assert f"/api/v1/pdf/document-data/{op}" not in paths
-    assert not any("document-data" in path for path in production_app.openapi()["paths"])
+    assert_staged_routes_disabled(
+        production_app, document_data.router, lambda path: "document-data" in path
+    )
 
 
 @pytest.mark.parametrize("operation,scope,payload", [

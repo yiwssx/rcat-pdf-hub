@@ -88,10 +88,13 @@ def _file(ident, owner, name, mime, size=600):
     )
 
 
-def test_m23_routes_and_queue_default_off_and_scope(monkeypatch):
+def test_m23_routes_and_queue_default_off_and_scope(monkeypatch, assert_staged_routes_disabled):
     settings = get_settings()
     assert settings.pdf_image_overlay_tools_enabled is False
-    assert not any(r.path == "/api/v1/pdf/advanced/add-image" for r in production_app.routes)
+    assert_staged_routes_disabled(
+        production_app, pdf_image_overlay.router,
+        lambda path: path == "/api/v1/pdf/advanced/add-image",
+    )
     with pytest.raises(ValueError):
         queue_class_for_operation("add-pdf-image")
     monkeypatch.setattr(settings, "pdf_image_overlay_tools_enabled", True)
